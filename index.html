@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Simulador interativo de enlace sem fio LoRa.">
+  <title>Simulador de Enlace LoRa</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Simulador de Enlace LoRa</h1>
+    <p>Ajuste os parâmetros de rádio e acompanhe os resultados do enlace em tempo real.</p>
+  </header>
+
+  <main class="simulator-container">
+    <section class="controls-panel" aria-labelledby="controls-title">
+      <h2 id="controls-title">Painel de Controles</h2>
+      <form class="controls-form">
+        <fieldset class="parameter">
+          <legend>Potência de Transmissão — PTx</legend>
+          <div class="parameter-label-row">
+            <label for="pTxNum">Potência (dBm)</label>
+            <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Potência de Transmissão (dBm): potência gerada pelo módulo transmissor LoRa antes da antena.</span></span>
+          </div>
+          <div class="parameter-inputs">
+            <input id="pTxNum" name="pTx" type="number" min="0" max="22" step="0.5" value="14">
+            <input id="pTxRange" type="range" min="0" max="22" step="0.5" value="14" aria-label="Potência de transmissão em dBm">
+          </div>
+        </fieldset>
+
+        <fieldset class="parameter">
+          <legend>Ganho Antena Transmissora — GTx</legend>
+          <div class="parameter-label-row">
+            <label for="gTxNum">Ganho (dBi)</label>
+            <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Ganho da Antena Transmissora (dBi): capacidade da antena de concentrar o sinal irradiado em relação a uma antena isotrópica.</span></span>
+          </div>
+          <div class="parameter-inputs">
+            <input id="gTxNum" name="gTx" type="number" min="0" max="15" step="0.5" value="2">
+            <input id="gTxRange" type="range" min="0" max="15" step="0.5" value="2" aria-label="Ganho da antena transmissora em dBi">
+          </div>
+        </fieldset>
+
+        <fieldset class="parameter">
+          <legend>Perda de Percurso — LPath</legend>
+          <div class="parameter-label-row">
+            <label for="lPathNum">Perda (dB)</label>
+            <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Path Loss (dB): atenuação total sofrida pelo sinal durante o percurso devido à distância, frequência e obstáculos.</span></span>
+          </div>
+          <div class="parameter-inputs">
+            <input id="lPathNum" name="lPath" type="number" min="40" max="180" step="1" value="110">
+            <input id="lPathRange" type="range" min="40" max="180" step="1" value="110" aria-label="Perda de percurso em dB">
+          </div>
+        </fieldset>
+
+        <fieldset class="parameter">
+          <legend>Ganho Antena Receptora — GRx</legend>
+          <div class="parameter-label-row">
+            <label for="gRxNum">Ganho (dBi)</label>
+            <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Ganho da Antena Receptora (dBi): eficiência da antena em captar o sinal eletromagnético recebido.</span></span>
+          </div>
+          <div class="parameter-inputs">
+            <input id="gRxNum" name="gRx" type="number" min="0" max="15" step="0.5" value="2">
+            <input id="gRxRange" type="range" min="0" max="15" step="0.5" value="2" aria-label="Ganho da antena receptora em dBi">
+          </div>
+        </fieldset>
+
+        <fieldset class="parameter">
+          <legend>Limiar Mínimo de Sinal — THRx</legend>
+          <div class="parameter-label-row">
+            <label for="thRxNum">Limiar (dBm)</label>
+            <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Limiar Mínimo / Sensibilidade (dBm): menor nível de sinal que o receptor consegue decodificar. Valores mais negativos indicam maior sensibilidade.</span></span>
+          </div>
+          <div class="parameter-inputs">
+            <input id="thRxNum" name="thRx" type="number" min="-140" max="-90" step="1" value="-120">
+            <input id="thRxRange" type="range" min="-140" max="-90" step="1" value="-120" aria-label="Limiar mínimo de sinal em dBm">
+          </div>
+        </fieldset>
+      </form>
+    </section>
+
+    <section class="results-panel" aria-labelledby="results-title">
+      <h2 id="results-title">Visualização e Resultados</h2>
+      <figure class="simulation-figure">
+        <canvas id="simCanvas" width="600" height="300" aria-label="Animação da torre transmissora e das ondas de rádio">
+          Seu navegador não oferece suporte ao elemento canvas.
+        </canvas>
+        <figcaption>Representação visual do enlace entre as antenas.</figcaption>
+      </figure>
+
+      <div class="results-grid" aria-label="Resultados do enlace">
+        <article class="result-card">
+          <h3>EIRP <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Potência Efetiva Isotropicamente Irradiada (dBm): soma da potência do transmissor com o ganho da sua antena (PTx + GTx).</span></span></h3>
+          <output id="eirpOutput" for="pTxNum gTxNum">--</output>
+          <span>dBm</span>
+        </article>
+        <article class="result-card">
+          <h3>Link Budget <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Orçamento de Enlace (dB): perda máxima total que o sistema tolera antes de interromper a comunicação.</span></span></h3>
+          <output id="linkBudgetOutput" for="pTxNum gTxNum lPathNum gRxNum">--</output>
+          <span>dB</span>
+        </article>
+        <article class="result-card">
+          <h3>Margem de Link <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Link Margin (dB): folga de potência acima do limiar mínimo do receptor. Valores positivos indicam enlace ativo; negativos indicam perda de sinal.</span></span></h3>
+          <output id="linkMarginOutput" for="pTxNum gTxNum lPathNum gRxNum thRxNum">--</output>
+          <span>dB</span>
+        </article>
+      </div>
+
+      <div class="link-status" role="status" aria-live="polite">
+        <h3>Status do Enlace</h3>
+        <p id="linkStatus">Aguardando simulação</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
