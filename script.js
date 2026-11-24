@@ -31,8 +31,18 @@ const statusClasses = ['status-good', 'status-weak', 'status-lost'];
 const state = {
   linkMargin: 0,
   status: 'lost',
+  gTx: 0,
+  gRx: 0,
+  lPath: 0,
   animationStart: performance.now()
 };
+
+const presets = {
+  urban: { pTx: 14, gTx: 2, lPath: 105, gRx: 2, thRx: -123 },
+  suburban: { pTx: 17, gTx: 5, lPath: 125, gRx: 3, thRx: -129 },
+  'long-range': { pTx: 20, gTx: 8, lPath: 148, gRx: 6, thRx: -137 }
+};
+const presetButtons = Array.from(document.querySelectorAll('.preset-button'));
 
 function normalizeValue(control, value) {
   const min = Number(control.range.min);
@@ -55,6 +65,7 @@ function updateFromControl(control, source) {
   control.number.value = String(value);
   control.range.value = String(value);
   control.lastValidValue = value;
+  presetButtons.forEach((button) => button.setAttribute('aria-pressed', 'false'));
   updateResults();
   return true;
 }
@@ -85,6 +96,27 @@ controls.forEach((control) => {
   });
 });
 
+presetButtons.forEach((button) => {
+  button.addEventListener('click', () => {
+    const preset = presets[button.dataset.preset];
+    if (!preset) {
+      throw new Error(`Preset não encontrado: ${button.dataset.preset}`);
+    }
+
+    controls.forEach((control) => {
+      const value = normalizeValue(control, preset[control.key]);
+      control.number.value = String(value);
+      control.range.value = String(value);
+      control.lastValidValue = value;
+    });
+
+    presetButtons.forEach((presetButton) => {
+      presetButton.setAttribute('aria-pressed', String(presetButton === button));
+    });
+    updateResults();
+  });
+});
+
 function updateResults() {
   const values = Object.fromEntries(
     controls.map(({ key, number }) => [key, Number(number.value)])
@@ -98,6 +130,9 @@ function updateResults() {
   linkMarginOutput.textContent = linkMargin.toFixed(1);
 
   state.linkMargin = linkMargin;
+  state.gTx = values.gTx;
+  state.gRx = values.gRx;
+  state.lPath = values.lPath;
 
   if (linkMargin >= 10) {
     state.status = 'good';
@@ -327,7 +362,47 @@ function drawReceiver(x, groundY, scale, time) {
   context.restore();
 }
 
-function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time) {
+function drawReceptionLobe(receiverX, receiverY, tx, ty, scale, gRx, isActive) {
+  const dx = tx - receiverX;
+  const dy = ty - receiverY;
+  const distance = Math.hypot(dx, dy);
+  const direction = Math.atan2(dy, dx);
+  const gainRatio = clamp(gRx / 15, 0, 1);
+  const halfAngle = (55 - 44 * gainRatio) * Math.PI / 180;
+  const reach = distance * (0.34 + 0.66 * gainRatio);
+  const color = isActive ? '34, 211, 238' : '148, 163, 184';
+  const gradient = context.createRadialGradient(receiverX, receiverY, 0, receiverX, receiverY, reach);
+  gradient.addColorStop(0, `rgba(${color}, ${isActive ? 0.16 : 0.09})`);
+  gradient.addColorStop(0.72, `rgba(${color}, ${isActive ? 0.08 : 0.04})`);
+  gradient.addColorStop(1, `rgba(${color}, 0)`);
+
+  context.save();
+  context.globalAlpha = isActive ? 0.85 : 0.65;
+  context.fillStyle = gradient;
+  context.beginPath();
+  context.moveTo(receiverX, receiverY);
+  context.lineTo(
+    receiverX + Math.cos(direction - halfAngle) * reach,
+    receiverY + Math.sin(direction - halfAngle) * reach
+  );
+  context.arc(receiverX, receiverY, reach, direction - halfAngle, direction + halfAngle);
+  context.closePath();
+  context.fill();
+
+  context.globalAlpha = isActive ? 0.28 + gainRatio * 0.2 : 0.12;
+  context.strokeStyle = isActive ? '#67e8f9' : '#f87171';
+  context.lineWidth = (0.8 + gainRatio * 0.8) * scale;
+  context.beginPath();
+  context.moveTo(receiverX, receiverY);
+  context.lineTo(
+    receiverX + Math.cos(direction) * reach,
+    receiverY + Math.sin(direction) * reach
+  );
+  context.stroke();
+  context.restore();
+}
+
+function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
   const dx = receiverX - tx;
   const dy = receiverY - ty;
   const distance = Math.hypot(dx, dy);
@@ -335,6 +410,8 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time) {
   const isLost = state.linkMargin < 0;
   const isWeak = state.linkMargin >= 0 && state.linkMargin < 10;
   const strength = clamp(state.linkMargin / 30, 0, 1);
+  const gainRatio = clamp(gTx / 15, 0, 1);
+  const halfAngle = (55 - 44 * gainRatio) * Math.PI / 180;
   const reachRatio = isLost
     ? 0.56 + 0.2 * clamp((state.linkMargin + 30) / 30, 0, 1)
     : 1;
@@ -342,8 +419,32 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time) {
   const color = isLost ? '#f87171' : isWeak ? '#fbbf24' : '#34d399';
   const waveCount = isLost ? 4 : isWeak ? 5 : 5 + Math.round(strength * 3);
   const waveSpacing = (isLost ? 64 : 64 - 14 * strength) * scale;
+  const beamGradient = context.createLinearGradient(tx, ty, tx + dx * reachRatio, ty + dy * reachRatio);
+  beamGradient.addColorStop(0, isLost ? 'rgba(248, 113, 113, 0.16)' : 'rgba(34, 211, 238, 0.2)');
+  beamGradient.addColorStop(1, isLost ? 'rgba(248, 113, 113, 0.01)' : 'rgba(52, 211, 153, 0.02)');
 
   context.save();
+  context.globalAlpha = isLost ? 0.45 : 0.5;
+  context.fillStyle = beamGradient;
+  context.beginPath();
+  context.moveTo(tx, ty);
+  context.lineTo(
+    tx + Math.cos(direction - halfAngle) * maxRadius,
+    ty + Math.sin(direction - halfAngle) * maxRadius
+  );
+  context.arc(tx, ty, maxRadius, direction - halfAngle, direction + halfAngle);
+  context.closePath();
+  context.fill();
+
+  context.globalAlpha = isLost ? 0.25 : 0.12 + gainRatio * 0.2;
+  context.strokeStyle = color;
+  context.lineWidth = (1 + gainRatio * 1.8) * scale;
+  context.beginPath();
+  context.moveTo(tx, ty);
+  context.lineTo(tx + dx * reachRatio, ty + dy * reachRatio);
+  context.stroke();
+
+  context.globalAlpha = 1;
   context.setLineDash([4 * scale, 7 * scale]);
   context.strokeStyle = isLost
     ? 'rgba(248, 113, 113, 0.2)'
@@ -390,13 +491,46 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time) {
       tx,
       ty,
       radius,
-      direction - 0.82,
-      direction + 0.82
+      direction - halfAngle,
+      direction + halfAngle
     );
     context.stroke();
   }
 
   context.globalAlpha = 1;
+  context.restore();
+}
+
+function drawCanvasLegend(width, scale) {
+  const beamAngle = Math.round(110 - 88 * clamp(state.gTx / 15, 0, 1));
+  const attenuation = state.lPath < 100
+    ? 'Baixa'
+    : state.lPath < 140
+      ? 'Moderada'
+      : 'Crítica';
+  const fontSize = Math.max(8, 10 * scale);
+  const lineHeight = fontSize * 1.35;
+  const legendText = `Feixe TX: ~${beamAngle}°  |  Atenuação: ${attenuation}`;
+
+  context.save();
+  context.font = `500 ${fontSize}px "Segoe UI", sans-serif`;
+  context.textAlign = 'right';
+  context.textBaseline = 'top';
+  const textWidth = context.measureText(legendText).width;
+  const boxWidth = textWidth + 14 * scale;
+  const boxHeight = lineHeight + 8 * scale;
+  const boxX = Math.max(4 * scale, width - boxWidth - 8 * scale);
+  const boxY = 7 * scale;
+
+  roundedRect(context, boxX, boxY, boxWidth, boxHeight, 5 * scale);
+  context.fillStyle = 'rgba(7, 16, 29, 0.72)';
+  context.fill();
+  context.strokeStyle = 'rgba(100, 116, 139, 0.38)';
+  context.lineWidth = Math.max(0.6, scale * 0.8);
+  context.stroke();
+
+  context.fillStyle = '#cbd5e1';
+  context.fillText(legendText, boxX + boxWidth - 7 * scale, boxY + 4 * scale);
   context.restore();
 }
 
@@ -414,9 +548,11 @@ function drawFrame(timestamp) {
     context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     context.clearRect(0, 0, width, height);
     drawBackground(width, height, groundY, scale);
-    drawSignalWaves(tx, top - 5 * scale, receiverX, receiverY, scale, elapsed);
+    drawReceptionLobe(receiverX, receiverY, tx, top - 5 * scale, scale, state.gRx, state.linkMargin >= 0);
+    drawSignalWaves(tx, top - 5 * scale, receiverX, receiverY, scale, elapsed, state.gTx);
     drawTower(tx, top, groundY, scale);
     drawReceiver(receiverX, groundY, scale, elapsed);
+    drawCanvasLegend(width, scale);
   }
 
   window.requestAnimationFrame(drawFrame);

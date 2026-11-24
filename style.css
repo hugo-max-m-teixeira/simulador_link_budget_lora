@@ -76,6 +76,45 @@ body {
   letter-spacing: -0.02em;
 }
 
+.preset-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: -0.45rem 0 1.15rem;
+}
+
+.preset-button {
+  min-height: 2rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid #3b5068;
+  border-radius: 999px;
+  background: #172338;
+  color: #cbd5e1;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+  line-height: 1.2;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.preset-button:hover {
+  border-color: rgb(34 211 238 / 65%);
+  background: #1b3045;
+  color: #e0faff;
+}
+
+.preset-button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.preset-button[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: rgb(8 145 178 / 22%);
+  color: #a5f3fc;
+  box-shadow: inset 0 0 0 1px rgb(34 211 238 / 12%);
+}
+
 .controls-form {
   display: grid;
   gap: 1rem;
@@ -411,6 +450,15 @@ input[type="range"]:focus-visible {
 
   .simulator-container {
     gap: 1rem;
+  }
+
+  .preset-bar {
+    gap: 0.4rem;
+    margin-bottom: 1rem;
+  }
+
+  .preset-button {
+    flex: 1 1 auto;
   }
 
   .results-grid {
