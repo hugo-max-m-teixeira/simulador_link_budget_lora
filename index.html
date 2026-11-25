@@ -4,9 +4,31 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Simulador interativo de enlace sem fio LoRa.">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
   <title>Simulador de Enlace LoRa</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="script.js" defer></script>
+  <script>
+    (function () {
+      var version = Date.now();
+      var stylesheet = document.createElement('link');
+      stylesheet.rel = 'stylesheet';
+      stylesheet.href = 'style.css?v=' + version;
+      document.head.appendChild(stylesheet);
+
+      function loadSimulatorScript() {
+        var simulatorScript = document.createElement('script');
+        simulatorScript.src = 'script.js?v=' + version;
+        document.body.appendChild(simulatorScript);
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', loadSimulatorScript, { once: true });
+      } else {
+        loadSimulatorScript();
+      }
+    })();
+  </script>
 </head>
 <body>
   <header class="page-header">
