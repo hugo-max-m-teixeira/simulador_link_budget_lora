@@ -247,159 +247,214 @@ function drawBackground(width, height, groundY, scale) {
   }
 }
 
-function drawTower(x, top, groundY, scale) {
-  const halfWidth = 17 * scale;
-  const leftBase = x - halfWidth;
-  const rightBase = x + halfWidth;
-  const towerTop = top + 13 * scale;
-
-  context.save();
-  context.strokeStyle = '#94a3b8';
-  context.lineWidth = 2.2 * scale;
-  context.beginPath();
-  context.moveTo(leftBase, groundY);
-  context.lineTo(x - 5 * scale, towerTop);
-  context.moveTo(rightBase, groundY);
-  context.lineTo(x + 5 * scale, towerTop);
-  context.moveTo(x - 5 * scale, towerTop);
-  context.lineTo(x + 5 * scale, towerTop);
-  context.stroke();
-
-  context.strokeStyle = '#647b94';
-  context.lineWidth = 1.2 * scale;
-  const sections = 6;
-  for (let index = 0; index < sections; index += 1) {
-    const progressA = index / sections;
-    const progressB = (index + 1) / sections;
-    const yA = towerTop + (groundY - towerTop) * progressA;
-    const yB = towerTop + (groundY - towerTop) * progressB;
-    const halfA = 5 * scale + (halfWidth - 5 * scale) * progressA;
-    const halfB = 5 * scale + (halfWidth - 5 * scale) * progressB;
-
-    context.beginPath();
-    context.moveTo(x - halfA, yA);
-    context.lineTo(x + halfB, yB);
-    context.moveTo(x + halfA, yA);
-    context.lineTo(x - halfB, yB);
-    context.moveTo(x - halfB, yB);
-    context.lineTo(x + halfB, yB);
-    context.stroke();
+// Classifica o ganho para selecionar a representação visual da antena.
+function getAntennaType(gain) {
+  if (gain <= 1) {
+    return { type: 'isotropic', label: 'Isotrópica' };
   }
-
-  context.strokeStyle = '#cbd5e1';
-  context.lineWidth = 2 * scale;
-  context.beginPath();
-  context.moveTo(x, towerTop);
-  context.lineTo(x, top - 4 * scale);
-  context.stroke();
-
-  context.fillStyle = '#22d3ee';
-  context.shadowColor = '#22d3ee';
-  context.shadowBlur = 10 * scale;
-  context.beginPath();
-  context.arc(x, top - 5 * scale, 3.5 * scale, 0, Math.PI * 2);
-  context.fill();
-  context.shadowBlur = 0;
-
-  context.fillStyle = '#dbeafe';
-  context.font = `600 ${11 * scale}px "Segoe UI", sans-serif`;
-  context.textAlign = 'center';
-  context.fillText('TORRE TX', x, groundY + 19 * scale);
-  context.restore();
+  if (gain <= 6) {
+    return { type: 'omni', label: 'Omnidirecional' };
+  }
+  return { type: 'directional', label: 'Direcional' };
 }
 
-function drawReceiver(x, groundY, scale, time) {
-  const bodyWidth = 38 * scale;
-  const bodyHeight = 43 * scale;
+// Converte o ganho em abertura total do feixe transmissor, em graus.
+function getBeamWidth(gain) {
+  const { type } = getAntennaType(gain);
+  if (type === 'isotropic') {
+    return 160;
+  }
+  if (type === 'omni') {
+    const omniRatio = clamp((gain - 1.5) / (6 - 1.5), 0, 1);
+    return 110 - 20 * omniRatio;
+  }
+  const directionalRatio = clamp((gain - 6.5) / (15 - 6.5), 0, 1);
+  return 35 - 10 * directionalRatio;
+}
+
+// Preenche um lóbulo elíptico com bordas suavizadas por gradiente radial.
+function drawGradientLobe(ctx, x, y, radiusX, radiusY, color, opacity) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.clip();
+
+  const gradient = ctx.createRadialGradient(x, y, 0, x, y, radiusX);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(0.55, color);
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.globalAlpha = opacity;
+  ctx.fillStyle = gradient;
+  ctx.fillRect(x - radiusX, y - radiusY, radiusX * 2, radiusY * 2);
+  ctx.restore();
+}
+
+// Desenha um setor radial difuso usado no feixe principal e nos lóbulos laterais.
+function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.arc(x, y, radius, angle - halfAngle, angle + halfAngle);
+  ctx.closePath();
+  ctx.clip();
+
+  const centerX = x + Math.cos(angle) * radius * 0.45;
+  const centerY = y + Math.sin(angle) * radius * 0.45;
+  const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius * 0.7);
+  gradient.addColorStop(0, color);
+  gradient.addColorStop(0.58, color);
+  gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.globalAlpha = opacity;
+  ctx.fillStyle = gradient;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  ctx.restore();
+}
+
+// Desenha a área de cobertura conforme o tipo e a orientação da antena.
+function drawRadiationPattern(ctx, x, y, gain, direction, color) {
+  const { type } = getAntennaType(gain);
+
+  if (type === 'isotropic') {
+    drawGradientLobe(ctx, x, y, 54, 54, color, 0.2);
+    return;
+  }
+
+  if (type === 'omni') {
+    const omniRatio = clamp((gain - 1.5) / (6 - 1.5), 0, 1);
+    const length = 72 + 38 * omniRatio;
+    const height = 18 - 8 * omniRatio;
+    drawGradientLobe(ctx, x - length * 0.47, y, length * 0.55, height, color, 0.28);
+    drawGradientLobe(ctx, x + length * 0.47, y, length * 0.55, height, color, 0.28);
+    return;
+  }
+
+  const directionalRatio = clamp((gain - 6.5) / (15 - 6.5), 0, 1);
+  const length = 105 + 80 * directionalRatio;
+  const halfAngle = (30 - 18 * directionalRatio) * Math.PI / 180;
+  const mainAngle = direction === 1 ? 0 : Math.PI;
+  drawGradientSector(ctx, x, y, length, mainAngle, halfAngle, color, 0.2);
+  drawGradientSector(ctx, x, y, length * 0.32, mainAngle - Math.PI / 3, Math.PI / 12, color, 0.06);
+  drawGradientSector(ctx, x, y, length * 0.32, mainAngle + Math.PI / 3, Math.PI / 12, color, 0.06);
+}
+
+// Desenha o radiador escolhido pelo ganho, orientando antenas direcionais.
+function drawAntenna(ctx, x, y, gain, direction) {
+  const { type } = getAntennaType(gain);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.fillStyle = '#22d3ee';
+
+  if (type === 'isotropic') {
+    const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 8);
+    glow.addColorStop(0, '#ecfeff');
+    glow.addColorStop(0.35, '#67e8f9');
+    glow.addColorStop(1, 'rgba(34, 211, 238, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (type === 'omni') {
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(0, 11);
+    ctx.stroke();
+    ctx.fillStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-12 * direction, 0);
+    ctx.lineTo(24 * direction, 0);
+    ctx.moveTo(-9 * direction, -10);
+    ctx.lineTo(-9 * direction, 10);
+    ctx.moveTo(0, -7);
+    ctx.lineTo(0, 7);
+    ctx.moveTo(9 * direction, -6);
+    ctx.lineTo(9 * direction, 6);
+    ctx.moveTo(18 * direction, -5);
+    ctx.lineTo(18 * direction, 5);
+    ctx.stroke();
+    ctx.fillStyle = '#22d3ee';
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+// Desenha o transceptor no solo e pisca o LED somente no receptor ativo.
+function drawTransceiver(ctx, x, y, label, isReceiving, linkActive) {
+  const bodyWidth = 38;
+  const bodyHeight = 43;
   const bodyX = x - bodyWidth / 2;
-  const bodyY = groundY - bodyHeight;
-  const antennaY = bodyY - 26 * scale;
-  const isActive = state.linkMargin >= 0;
-  const pulse = isActive ? 0.55 + 0.45 * (Math.sin(time * 3.2) + 1) / 2 : 0.25;
-  const ledColor = state.status === 'good'
-    ? '#4ade80'
-    : state.status === 'weak'
-      ? '#fbbf24'
-      : '#f87171';
+  const bodyY = y - bodyHeight;
 
-  context.save();
-  context.strokeStyle = '#cbd5e1';
-  context.lineWidth = 2 * scale;
-  context.beginPath();
-  context.moveTo(x, bodyY);
-  context.lineTo(x, antennaY);
-  context.moveTo(x - 5 * scale, antennaY + 5 * scale);
-  context.lineTo(x + 5 * scale, antennaY + 5 * scale);
-  context.stroke();
+  ctx.save();
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, bodyY);
+  ctx.lineTo(x, y - 74);
+  ctx.stroke();
 
-  roundedRect(context, bodyX, bodyY, bodyWidth, bodyHeight, 5 * scale);
-  context.fillStyle = '#26374d';
-  context.fill();
-  context.strokeStyle = '#7dd3fc';
-  context.lineWidth = 1.5 * scale;
-  context.stroke();
+  roundedRect(ctx, bodyX, bodyY, bodyWidth, bodyHeight, 5);
+  ctx.fillStyle = '#26374d';
+  ctx.fill();
+  ctx.strokeStyle = '#7dd3fc';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
 
-  context.fillStyle = '#94a3b8';
-  context.fillRect(bodyX + 6 * scale, bodyY + 9 * scale, 17 * scale, 2 * scale);
-  context.fillRect(bodyX + 6 * scale, bodyY + 15 * scale, 12 * scale, 2 * scale);
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(bodyX + 6, bodyY + 9, 17, 2);
+  ctx.fillRect(bodyX + 6, bodyY + 15, 12, 2);
 
-  context.globalAlpha = isActive ? pulse : 0.55;
-  context.fillStyle = ledColor;
-  if (isActive) {
-    context.shadowColor = ledColor;
-    context.shadowBlur = (8 + 5 * pulse) * scale;
+  if (isReceiving) {
+    const pulse = linkActive
+      ? 0.55 + 0.45 * (Math.sin(performance.now() / 1000 * 3.2) + 1) / 2
+      : 0.25;
+    const ledColor = state.status === 'good'
+      ? '#4ade80'
+      : state.status === 'weak'
+        ? '#fbbf24'
+        : '#f87171';
+
+    ctx.globalAlpha = linkActive ? pulse : 0.55;
+    ctx.fillStyle = ledColor;
+    if (linkActive) {
+      ctx.shadowColor = ledColor;
+      ctx.shadowBlur = 8 + 5 * pulse;
+    }
+    ctx.beginPath();
+    ctx.arc(bodyX + 29, bodyY + 12, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
   }
-  context.beginPath();
-  context.arc(bodyX + 29 * scale, bodyY + 12 * scale, 3 * scale, 0, Math.PI * 2);
-  context.fill();
-  context.shadowBlur = 0;
-  context.globalAlpha = 1;
 
-  context.fillStyle = '#dbeafe';
-  context.font = `600 ${11 * scale}px "Segoe UI", sans-serif`;
-  context.textAlign = 'center';
-  context.fillText('SENSOR RX', x, groundY + 19 * scale);
-  context.restore();
+  ctx.fillStyle = '#dbeafe';
+  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y + 19);
+  ctx.restore();
 }
 
-function drawReceptionLobe(receiverX, receiverY, tx, ty, scale, gRx, isActive) {
-  const dx = tx - receiverX;
-  const dy = ty - receiverY;
-  const distance = Math.hypot(dx, dy);
-  const direction = Math.atan2(dy, dx);
-  const gainRatio = clamp(gRx / 15, 0, 1);
-  const halfAngle = (55 - 44 * gainRatio) * Math.PI / 180;
-  const reach = distance * (0.34 + 0.66 * gainRatio);
-  const color = isActive ? '34, 211, 238' : '148, 163, 184';
-  const gradient = context.createRadialGradient(receiverX, receiverY, 0, receiverX, receiverY, reach);
-  gradient.addColorStop(0, `rgba(${color}, ${isActive ? 0.16 : 0.09})`);
-  gradient.addColorStop(0.72, `rgba(${color}, ${isActive ? 0.08 : 0.04})`);
-  gradient.addColorStop(1, `rgba(${color}, 0)`);
-
-  context.save();
-  context.globalAlpha = isActive ? 0.85 : 0.65;
-  context.fillStyle = gradient;
-  context.beginPath();
-  context.moveTo(receiverX, receiverY);
-  context.lineTo(
-    receiverX + Math.cos(direction - halfAngle) * reach,
-    receiverY + Math.sin(direction - halfAngle) * reach
-  );
-  context.arc(receiverX, receiverY, reach, direction - halfAngle, direction + halfAngle);
-  context.closePath();
-  context.fill();
-
-  context.globalAlpha = isActive ? 0.28 + gainRatio * 0.2 : 0.12;
-  context.strokeStyle = isActive ? '#67e8f9' : '#f87171';
-  context.lineWidth = (0.8 + gainRatio * 0.8) * scale;
-  context.beginPath();
-  context.moveTo(receiverX, receiverY);
-  context.lineTo(
-    receiverX + Math.cos(direction) * reach,
-    receiverY + Math.sin(direction) * reach
-  );
-  context.stroke();
-  context.restore();
+// Exibe o nome da categoria de antena junto ao respectivo transceptor.
+function drawAntennaTypeLabel(ctx, x, y, gain) {
+  const { label } = getAntennaType(gain);
+  ctx.save();
+  ctx.fillStyle = '#a5b4c8';
+  ctx.font = '500 9px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x, y);
+  ctx.restore();
 }
 
 function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
@@ -411,7 +466,7 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
   const isWeak = state.linkMargin >= 0 && state.linkMargin < 10;
   const strength = clamp(state.linkMargin / 30, 0, 1);
   const gainRatio = clamp(gTx / 15, 0, 1);
-  const halfAngle = (55 - 44 * gainRatio) * Math.PI / 180;
+  const halfAngle = getBeamWidth(gTx) * Math.PI / 360;
   const reachRatio = isLost
     ? 0.56 + 0.2 * clamp((state.linkMargin + 30) / 30, 0, 1)
     : 1;
@@ -502,15 +557,12 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
 }
 
 function drawCanvasLegend(width, scale) {
-  const beamAngle = Math.round(110 - 88 * clamp(state.gTx / 15, 0, 1));
-  const attenuation = state.lPath < 100
-    ? 'Baixa'
-    : state.lPath < 140
-      ? 'Moderada'
-      : 'Crítica';
+  const txType = getAntennaType(state.gTx).label;
+  const rxType = getAntennaType(state.gRx).label;
+  const beamAngle = Math.round(getBeamWidth(state.gTx));
   const fontSize = Math.max(8, 10 * scale);
   const lineHeight = fontSize * 1.35;
-  const legendText = `Feixe TX: ~${beamAngle}°  |  Atenuação: ${attenuation}`;
+  const legendText = `TX: ${txType} (~${beamAngle}°) | RX: ${rxType}`;
 
   context.save();
   context.font = `500 ${fontSize}px "Segoe UI", sans-serif`;
@@ -540,18 +592,48 @@ function drawFrame(timestamp) {
     const scale = Math.min(width / 600, height / 300);
     const groundY = height * 0.82;
     const tx = width * 0.16;
-    const top = height * 0.23;
     const receiverX = width * 0.83;
-    const receiverY = groundY - 69 * scale;
+    const antennaY = groundY - 74 * scale;
     const elapsed = (timestamp - state.animationStart) / 1000;
 
     context.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     context.clearRect(0, 0, width, height);
     drawBackground(width, height, groundY, scale);
-    drawReceptionLobe(receiverX, receiverY, tx, top - 5 * scale, scale, state.gRx, state.linkMargin >= 0);
-    drawSignalWaves(tx, top - 5 * scale, receiverX, receiverY, scale, elapsed, state.gTx);
-    drawTower(tx, top, groundY, scale);
-    drawReceiver(receiverX, groundY, scale, elapsed);
+    drawSignalWaves(tx, antennaY, receiverX, antennaY, scale, elapsed, state.gTx);
+
+    const patternColor = state.linkMargin < 0
+      ? '#f87171'
+      : state.linkMargin < 10
+        ? '#fbbf24'
+        : '#34d399';
+
+    context.save();
+    context.translate(tx, antennaY);
+    context.scale(scale, scale);
+    drawRadiationPattern(context, 0, 0, state.gTx, 1, patternColor);
+    context.restore();
+
+    context.save();
+    context.translate(receiverX, antennaY);
+    context.scale(scale, scale);
+    drawRadiationPattern(context, 0, 0, state.gRx, -1, patternColor);
+    context.restore();
+
+    context.save();
+    context.translate(tx, groundY);
+    context.scale(scale, scale);
+    drawTransceiver(context, 0, 0, 'Transceptor A (TX)', false, state.linkMargin >= 0);
+    drawAntenna(context, 0, -74, state.gTx, 1);
+    drawAntennaTypeLabel(context, 0, 33, state.gTx);
+    context.restore();
+
+    context.save();
+    context.translate(receiverX, groundY);
+    context.scale(scale, scale);
+    drawTransceiver(context, 0, 0, 'Transceptor B (RX)', true, state.linkMargin >= 0);
+    drawAntenna(context, 0, -74, state.gRx, -1);
+    drawAntennaTypeLabel(context, 0, 33, state.gRx);
+    context.restore();
     drawCanvasLegend(width, scale);
   }
 
