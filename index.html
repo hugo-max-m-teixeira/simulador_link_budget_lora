@@ -101,15 +101,47 @@
     <p>Ajuste os parâmetros de rádio e acompanhe os resultados do enlace em tempo real.</p>
   </header>
 
+  <nav class="section-nav" aria-label="Navegação do simulador">
+    <a href="#link-results">Enlace</a>
+    <a href="#spectrogramSection">Espectrograma</a>
+    <a href="#sdrSection">SDR Virtual</a>
+  </nav>
+
+  <section class="link-summary" aria-label="Resumo do enlace">
+    <div class="summary-metric summary-status-metric">
+      <span>Status do enlace</span>
+      <strong id="summaryLinkStatus" class="summary-status">Aguardando simulação</strong>
+    </div>
+    <div class="summary-metric">
+      <span>Margem de Link</span>
+      <output id="summaryLinkMargin">--</output>
+      <small>dB</small>
+    </div>
+    <div class="summary-metric">
+      <span>EIRP</span>
+      <output id="summaryEirp">--</output>
+      <small>dBm</small>
+    </div>
+    <div class="summary-metric">
+      <span>SNR</span>
+      <output id="summarySnr">--</output>
+      <small>dB</small>
+    </div>
+  </section>
+
   <main class="simulator-container">
     <section class="controls-panel" aria-labelledby="controls-title">
-      <h2 id="controls-title">Painel de Controles</h2>
-      <div class="preset-bar" role="group" aria-label="Presets rápidos de enlace">
-        <button class="preset-button" type="button" data-preset="urban" aria-pressed="false">Urbano Curto (SF7)</button>
-        <button class="preset-button" type="button" data-preset="suburban" aria-pressed="false">Suburbano (SF9)</button>
-        <button class="preset-button" type="button" data-preset="long-range" aria-pressed="false">Longo Alcance (SF12)</button>
-      </div>
-      <form class="controls-form">
+      <details class="panel-disclosure" open>
+        <summary class="panel-disclosure-summary">
+          <h2 id="controls-title">Painel de Controles</h2>
+        </summary>
+        <div class="panel-disclosure-content">
+          <div class="preset-bar" role="group" aria-label="Presets rápidos de enlace">
+            <button class="preset-button" type="button" data-preset="urban" aria-pressed="false">Urbano Curto (SF7)</button>
+            <button class="preset-button" type="button" data-preset="suburban" aria-pressed="false">Suburbano (SF9)</button>
+            <button class="preset-button" type="button" data-preset="long-range" aria-pressed="false">Longo Alcance (SF12)</button>
+          </div>
+          <form class="controls-form">
         <fieldset class="parameter">
           <legend>Potência de Transmissão — PTx</legend>
           <div class="parameter-label-row">
@@ -169,10 +201,12 @@
             <input id="thRxRange" type="range" min="-140" max="-90" step="1" value="-120" aria-label="Limiar mínimo de sinal em dBm">
           </div>
         </fieldset>
-      </form>
+          </form>
+        </div>
+      </details>
     </section>
 
-    <section class="results-panel" aria-labelledby="results-title">
+    <section id="link-results" class="results-panel" aria-labelledby="results-title">
       <h2 id="results-title">Visualização e Resultados</h2>
       <figure class="simulation-figure">
         <canvas id="simCanvas" width="600" height="300" aria-label="Animação de dois transceptores LoRa e das ondas de rádio">
@@ -217,17 +251,23 @@
       </details>
     </section>
 
-    <div class="rf-charts-toolbar" role="group" aria-label="Modo de visualização dos gráficos">
+    <div class="rf-charts-toolbar" role="group" aria-label="Controles do layout dos gráficos">
       <button id="toggleSideBySideBtn" class="side-by-side-toggle" type="button" aria-pressed="false" title="Alternar entre visualização empilhada e lado a lado">◫ Lado a Lado</button>
+      <div class="sbs-height-tools">
+        <output id="sbsHeightValue" aria-label="Altura atual dos gráficos" aria-live="off">360 px</output>
+        <button id="resetSbsHeightBtn" type="button" title="Restaurar altura padrão">Altura padrão</button>
+      </div>
     </div>
 
     <div id="rfChartsContainer" class="rf-charts-container">
-    <section class="spectrogram-section" aria-labelledby="spectrogram-title">
+    <section id="spectrogramSection" class="spectrogram-section" aria-labelledby="spectrogram-title">
       <div class="spectrogram-header">
         <h2 id="spectrogram-title">Simulador de Transmissão de Símbolos LoRa (Espectrograma CSS)</h2>
         <span class="info-tooltip" tabindex="0" aria-label="Sobre os símbolos LoRa">i<span class="tooltip-text" role="tooltip">Cada símbolo LoRa desloca a frequência inicial do chirp linear, alterando o ponto de partida da varredura de frequência.</span></span>
       </div>
 
+      <details class="chart-controls-disclosure" open>
+        <summary>Controles do espectrograma</summary>
       <div class="spectrogram-controls" role="group" aria-label="Controles do espectrograma">
         <div class="spectrogram-control">
           <div class="spectrogram-control-label-row">
@@ -269,12 +309,13 @@
 
         <div class="spectrogram-control spectrogram-actions" role="group" aria-label="Controles de transmissão">
           <div class="spectrogram-playback-controls">
-            <button class="spectrogram-button spectrogram-button-primary" id="playPauseBtn" type="button">Transmitir</button>
+            <button class="spectrogram-button spectrogram-button-primary" id="playPauseBtn" type="button" aria-pressed="false">Transmitir</button>
             <label class="spectrogram-loop-control"><input id="loopToggle" type="checkbox" checked> Loop</label>
           </div>
           <button class="spectrogram-button spectrogram-button-secondary" id="resetSpecBtn" type="button">Reiniciar</button>
         </div>
       </div>
+      </details>
 
       <div class="spectrogram-metadata" role="group" aria-label="Metadados da transmissão" aria-live="polite">
         <p><span>Faixa de símbolos</span><output id="symbolRangeOutput">0 a 127 (M = 128)</output></p>
@@ -298,7 +339,7 @@
       </details>
     </section>
 
-    <section class="sdr-section" aria-labelledby="sdr-title">
+    <section id="sdrSection" class="sdr-section" aria-labelledby="sdr-title">
       <div class="sdr-header">
         <h2 id="sdr-title">SDR Virtual — Espectro (FFT) e Waterfall</h2>
         <span class="info-tooltip" tabindex="0" aria-label="Sobre o SDR virtual">i<span class="tooltip-text" role="tooltip">O gráfico simula a recepção em tempo real com ruído branco aditivo gaussiano (AWGN), combinando o RSSI do enlace com os chirps transmitidos.</span></span>
@@ -310,6 +351,8 @@
         <p><span>SNR Estimada <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Relação Sinal-Ruído (RSSI - Piso de Ruído). O LoRa consegue decodificar sinais mesmo com SNR negativa em SFs altos.</span></span></span><strong><span id="sdrSnrVal">--</span> dB</strong></p>
       </div>
 
+      <details class="chart-controls-disclosure" open>
+        <summary>Controles do SDR Virtual</summary>
       <div class="sdr-controls" role="group" aria-label="Controles do SDR Virtual">
         <label class="sdr-control" for="sdrTriggerMode">
           <span>Modo de Trigger</span>
@@ -337,9 +380,10 @@
           <span id="waterfallSpeedVal">0.30x</span>
         </label>
 
-        <button class="sdr-control-button" id="sdrPauseBtn" type="button">Pausar SDR</button>
+        <button class="sdr-control-button" id="sdrPauseBtn" type="button" aria-pressed="false">Pausar SDR</button>
         <span id="sdrTriggerStatus" class="trigger-badge trigger-off" role="status" aria-live="polite">SEM TRIGGER</span>
       </div>
+      </details>
 
       <canvas id="sdrCanvas" width="900" height="360" aria-label="Espectro FFT e waterfall do SDR virtual">
         Seu navegador não oferece suporte ao elemento canvas.

@@ -20,6 +20,10 @@ const eirpOutput = getElement('eirpOutput');
 const linkBudgetOutput = getElement('linkBudgetOutput');
 const linkMarginOutput = getElement('linkMarginOutput');
 const linkStatus = getElement('linkStatus');
+const summaryLinkStatus = getElement('summaryLinkStatus');
+const summaryLinkMargin = getElement('summaryLinkMargin');
+const summaryEirp = getElement('summaryEirp');
+const summarySnr = getElement('summarySnr');
 const canvas = getElement('simCanvas');
 const context = canvas.getContext('2d');
 const sfSelect = getElement('sfSelect');
@@ -64,6 +68,8 @@ const sdrTriggerStatus = getElement('sdrTriggerStatus');
 const toggleSideBySideButton = getElement('toggleSideBySideBtn');
 const rfChartsContainer = getElement('rfChartsContainer');
 const sbsResizeHandle = getElement('sbsResizeHandle');
+const sbsHeightValue = getElement('sbsHeightValue');
+const resetSbsHeightButton = getElement('resetSbsHeightBtn');
 const fontDecreaseButton = getElement('fontDecreaseBtn');
 const fontScaleValue = getElement('fontScaleVal');
 const fontIncreaseButton = getElement('fontIncreaseBtn');
@@ -258,6 +264,12 @@ function updateResults() {
     linkStatus.classList.remove(...statusClasses);
     linkStatus.classList.add('status-lost');
   }
+
+  summaryLinkStatus.textContent = linkStatus.textContent;
+  summaryLinkStatus.className = `summary-status status-${state.status}`;
+  summaryLinkMargin.textContent = linkMargin.toFixed(1);
+  summaryEirp.textContent = eirp.toFixed(1);
+  summarySnr.textContent = getSdrMetrics().snr.toFixed(1);
 }
 
 let canvasSize = null;
@@ -379,10 +391,15 @@ function setSpectrogramSymbols(text, normalizeInput) {
   }
 
   spectrogramState.progress = 0;
-  spectrogramState.playing = false;
+  setSpectrogramPlaying(false);
   spectrogramState.lastFrameTimestamp = null;
   playPauseButton.textContent = 'Transmitir';
   updateSpectrogramMetadata();
+}
+
+function setSpectrogramPlaying(isPlaying) {
+  spectrogramState.playing = isPlaying;
+  playPauseButton.setAttribute('aria-pressed', String(isPlaying));
 }
 
 // Atualiza M, Tsym e normaliza os símbolos quando o SF muda.
@@ -494,6 +511,15 @@ function resizeAndRedrawCharts() {
     getSdrLayout(sdrState.canvasSize.width, sdrState.canvasSize.height),
     0
   );
+  updateSbsHeightValue();
+}
+
+function updateSbsHeightValue() {
+  const height = Math.round(
+    spectrogramCanvas.getBoundingClientRect().height
+    || sdrCanvas.getBoundingClientRect().height
+  );
+  sbsHeightValue.textContent = `${height} px`;
 }
 
 // Atualiza os valores exibidos e habilita controles conforme o modo de trigger.
@@ -520,9 +546,14 @@ function setSdrTriggerStatus(label, className) {
 function armSingleCapture() {
   singleArmed = true;
   singleCaptureFrames = 0;
-  sdrPaused = false;
-  sdrPauseButton.textContent = 'Pausar SDR';
+  setSdrPaused(false);
   setSdrTriggerStatus('AGUARDANDO', 'trigger-wait');
+}
+
+function setSdrPaused(isPaused) {
+  sdrPaused = isPaused;
+  sdrPauseButton.textContent = isPaused ? 'Retomar SDR' : 'Pausar SDR';
+  sdrPauseButton.setAttribute('aria-pressed', String(isPaused));
 }
 
 // Registra os eventos dos controles de trigger, velocidade e pausa do SDR.
@@ -560,8 +591,7 @@ function initializeSdrControls() {
     }
   });
   sdrPauseButton.addEventListener('click', () => {
-    sdrPaused = !sdrPaused;
-    sdrPauseButton.textContent = sdrPaused ? 'Retomar SDR' : 'Pausar SDR';
+    setSdrPaused(!sdrPaused);
     if (sdrPaused) {
       setSdrTriggerStatus('PAUSADO', 'trigger-paused');
     }
@@ -684,6 +714,16 @@ function initializeSideBySideControls() {
     document.body.style.setProperty('--sbs-canvas-height', `${height}px`);
     resizeAndRedrawCharts();
   });
+
+  resetSbsHeightButton.addEventListener('click', () => {
+    if (!document.body.classList.contains('side-by-side-mode')) {
+      return;
+    }
+
+    document.body.style.removeProperty('--sbs-canvas-height');
+    resizeAndRedrawCharts();
+  });
+  updateSbsHeightValue();
 }
 
 // Abre/fecha a gaveta e atualiza seu estado acessível.
@@ -750,7 +790,7 @@ function initializeSpectrogram() {
   });
   playPauseButton.addEventListener('click', () => {
     if (spectrogramState.playing) {
-      spectrogramState.playing = false;
+      setSpectrogramPlaying(false);
       spectrogramState.lastFrameTimestamp = null;
       playPauseButton.textContent = 'Continuar';
       return;
@@ -759,13 +799,13 @@ function initializeSpectrogram() {
     if (spectrogramState.progress >= spectrogramState.symbols.length) {
       spectrogramState.progress = 0;
     }
-    spectrogramState.playing = true;
+    setSpectrogramPlaying(true);
     spectrogramState.lastFrameTimestamp = null;
     playPauseButton.textContent = 'Pausar';
   });
   resetSpectrogramButton.addEventListener('click', () => {
     spectrogramState.progress = 0;
-    spectrogramState.playing = false;
+    setSpectrogramPlaying(false);
     spectrogramState.lastFrameTimestamp = null;
     playPauseButton.textContent = 'Transmitir';
     updateSpectrogramMetadata();
@@ -1424,7 +1464,7 @@ function drawSpectrogramFrame(timestamp) {
         spectrogramState.progress %= spectrogramState.symbols.length;
       } else {
         spectrogramState.progress = spectrogramState.symbols.length;
-        spectrogramState.playing = false;
+        setSpectrogramPlaying(false);
         spectrogramState.lastFrameTimestamp = null;
         playPauseButton.textContent = 'Transmitir';
       }
