@@ -32,7 +32,16 @@
 </head>
 <body>
   <header class="page-header">
-    <h1>Simulador de Enlace LoRa</h1>
+    <div class="page-header-top">
+      <h1>Simulador de Enlace LoRa</h1>
+      <div class="font-controls" role="group" aria-label="Controles globais de tamanho da fonte">
+        <span>Fonte:</span>
+        <button id="fontDecreaseBtn" type="button" aria-label="Diminuir fonte">A-</button>
+        <span id="fontScaleVal">100%</span>
+        <button id="fontIncreaseBtn" type="button" aria-label="Aumentar fonte">A+</button>
+        <button id="fontResetBtn" type="button" title="Restaurar tamanho padrão">100%</button>
+      </div>
+    </div>
     <p>Ajuste os parâmetros de rádio e acompanhe os resultados do enlace em tempo real.</p>
   </header>
 
@@ -194,7 +203,7 @@
             <label for="speedRange">Velocidade da animação</label>
             <output id="speedValue" for="speedRange">1.0x</output>
           </div>
-          <input id="speedRange" type="range" min="0.2" max="2.0" step="0.1" value="1.0">
+          <input id="speedRange" type="range" min="0.05" max="2.0" step="0.05" value="1.00">
         </div>
 
         <div class="spectrogram-control spectrogram-actions" role="group" aria-label="Controles de transmissão">
@@ -263,8 +272,19 @@
         <label class="sdr-control sdr-waterfall-speed-control" for="waterfallSpeedRange">
           <span>Velocidade do Waterfall</span>
           <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Controla a taxa de rolagem vertical da cascata para facilitar a inspeção dos chirps.</span></span>
-          <input id="waterfallSpeedRange" type="range" min="0.2" max="3.0" step="0.1" value="1.0">
+          <input id="waterfallSpeedRange" type="range" min="0.05" max="3.0" step="0.05" value="1.00">
           <span id="waterfallSpeedVal">1.0x</span>
+        </label>
+
+        <label class="sdr-control sdr-line-color-control">
+          <span>Cor FFT</span>
+          <input type="color" id="sdrLineColor" value="#22d3ee">
+        </label>
+
+        <label class="sdr-control sdr-line-brightness-control" for="sdrLineBrightness">
+          <span>Brilho FFT</span>
+          <input type="range" id="sdrLineBrightness" min="0.4" max="2.0" step="0.1" value="1.0">
+          <span id="sdrLineBrightnessVal">100%</span>
         </label>
 
         <button class="sdr-control-button" id="sdrPauseBtn" type="button">Pausar SDR</button>

@@ -46,8 +46,15 @@ const sdrTriggerLevelValue = getElement('sdrTriggerLevelVal');
 const sdrRearmButton = getElement('sdrRearmBtn');
 const waterfallSpeedRange = getElement('waterfallSpeedRange');
 const waterfallSpeedValue = getElement('waterfallSpeedVal');
+const sdrLineColor = getElement('sdrLineColor');
+const sdrLineBrightness = getElement('sdrLineBrightness');
+const sdrLineBrightnessValue = getElement('sdrLineBrightnessVal');
 const sdrPauseButton = getElement('sdrPauseBtn');
 const sdrTriggerStatus = getElement('sdrTriggerStatus');
+const fontDecreaseButton = getElement('fontDecreaseBtn');
+const fontScaleValue = getElement('fontScaleVal');
+const fontIncreaseButton = getElement('fontIncreaseBtn');
+const fontResetButton = getElement('fontResetBtn');
 
 if (!context) {
   throw new Error('Não foi possível inicializar o contexto 2D do canvas.');
@@ -70,6 +77,7 @@ const state = {
   thRx: -120,
   animationStart: performance.now()
 };
+let fontScale = 1.0;
 const spectrogramState = {
   spreadingFactor: Number(sfSelect.value),
   symbolCount: Math.pow(2, Number(sfSelect.value)),
@@ -253,6 +261,29 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+// Aplica a escala tipográfica global e reflete o percentual no cabeçalho.
+function applyFontScale(scale) {
+  fontScale = Math.round(clamp(scale, 0.8, 1.6) * 10) / 10;
+  document.documentElement.style.setProperty('--ui-font-scale', fontScale.toFixed(2));
+  fontScaleValue.textContent = `${Math.round(fontScale * 100)}%`;
+}
+
+// Limita o crescimento dos textos nos canvas para preservar o espaço dos gráficos.
+function getCanvasFontSize(basePx) {
+  return Math.round(basePx * Math.min(fontScale, 1.35));
+}
+
+// Converte uma cor hexadecimal em RGBA para o preenchimento do espectro.
+function hexToRgba(hex, alpha) {
+  const match = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!match) {
+    throw new Error(`Cor hexadecimal inválida: ${hex}`);
+  }
+
+  const [red, green, blue] = match.slice(1).map((channel) => parseInt(channel, 16));
+  return `rgba(${red}, ${green}, ${blue}, ${clamp(alpha, 0, 1)})`;
+}
+
 // Converte a lista digitada em símbolos inteiros válidos para o SF atual.
 function parseSymbols(text, maxSymbol) {
   const parsedSymbols = String(text)
@@ -417,7 +448,8 @@ function resizeSdrCanvas() {
 // Atualiza os valores exibidos e habilita controles conforme o modo de trigger.
 function updateSdrControlValues() {
   sdrTriggerLevelValue.textContent = `${Number(sdrTriggerLevel.value).toFixed(0)} dBm`;
-  waterfallSpeedValue.textContent = `${Number(waterfallSpeedRange.value).toFixed(1)}x`;
+  waterfallSpeedValue.textContent = `${Number(waterfallSpeedRange.value).toFixed(2)}x`;
+  sdrLineBrightnessValue.textContent = `${Math.round(Number(sdrLineBrightness.value) * 100)}%`;
   sdrTriggerLevel.disabled = sdrTriggerMode.value === 'off';
   sdrRearmButton.disabled = sdrTriggerMode.value !== 'single';
 }
@@ -461,6 +493,11 @@ function initializeSdrControls() {
 
   sdrTriggerLevel.addEventListener('input', updateSdrControlValues);
   waterfallSpeedRange.addEventListener('input', updateSdrControlValues);
+  sdrLineColor.addEventListener('input', redrawLastSdrFrame);
+  sdrLineBrightness.addEventListener('input', () => {
+    updateSdrControlValues();
+    redrawLastSdrFrame();
+  });
   sdrRearmButton.addEventListener('click', () => {
     if (sdrTriggerMode.value === 'single') {
       armSingleCapture();
@@ -478,6 +515,14 @@ function initializeSdrControls() {
   setSdrTriggerStatus('SEM TRIGGER', 'trigger-off');
 }
 
+// Conecta os botões de escala e inicializa a tipografia no tamanho padrão.
+function initializeFontControls() {
+  fontDecreaseButton.addEventListener('click', () => applyFontScale(fontScale - 0.1));
+  fontIncreaseButton.addEventListener('click', () => applyFontScale(fontScale + 0.1));
+  fontResetButton.addEventListener('click', () => applyFontScale(1.0));
+  applyFontScale(fontScale);
+}
+
 // Conecta os controles da seção ao estado de transmissão.
 function initializeSpectrogram() {
   sfSelect.addEventListener('change', updateSpectrogramParameters);
@@ -490,7 +535,7 @@ function initializeSpectrogram() {
   randomSymbolsButton.addEventListener('click', generateRandomSymbols);
   speedRange.addEventListener('input', () => {
     spectrogramState.speed = Number(speedRange.value);
-    speedValue.textContent = `${spectrogramState.speed.toFixed(1)}x`;
+    speedValue.textContent = `${spectrogramState.speed.toFixed(2)}x`;
   });
   playPauseButton.addEventListener('click', () => {
     if (spectrogramState.playing) {
@@ -516,7 +561,7 @@ function initializeSpectrogram() {
   });
 
   spectrogramState.speed = Number(speedRange.value);
-  speedValue.textContent = `${spectrogramState.speed.toFixed(1)}x`;
+  speedValue.textContent = `${spectrogramState.speed.toFixed(2)}x`;
   updateSpectrogramParameters();
   resizeSpectrogramCanvas();
 }
@@ -778,7 +823,7 @@ function drawTransceiver(ctx, x, y, label, isReceiving, linkActive) {
   }
 
   ctx.fillStyle = '#dbeafe';
-  ctx.font = '600 11px "Segoe UI", sans-serif';
+  ctx.font = `600 ${getCanvasFontSize(11)}px "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText(label, x, y + 19);
   ctx.restore();
@@ -789,7 +834,7 @@ function drawAntennaTypeLabel(ctx, x, y, gain) {
   const { label } = getAntennaType(gain);
   ctx.save();
   ctx.fillStyle = '#a5b4c8';
-  ctx.font = '500 9px "Segoe UI", sans-serif';
+  ctx.font = `500 ${getCanvasFontSize(9)}px "Segoe UI", sans-serif`;
   ctx.textAlign = 'center';
   ctx.fillText(label, x, y);
   ctx.restore();
@@ -898,7 +943,7 @@ function drawCanvasLegend(width, scale) {
   const txType = getAntennaType(state.gTx).label;
   const rxType = getAntennaType(state.gRx).label;
   const beamAngle = Math.round(getBeamWidth(state.gTx));
-  const fontSize = Math.max(8, 10 * scale);
+  const fontSize = getCanvasFontSize(Math.max(8, 10 * scale));
   const lineHeight = fontSize * 1.35;
   const legendText = `TX: ${txType} (~${beamAngle}°) | RX: ${rxType}`;
 
@@ -943,7 +988,7 @@ function drawSpectrogramNoise(ctx, plot) {
 
 // Desenha os eixos de frequência, a grade e os limites das colunas de símbolos.
 function drawSpectrogramAxes(ctx, plot, symbols) {
-  const axisFont = Math.max(8, Math.min(11, plot.width / 80));
+  const axisFont = getCanvasFontSize(Math.max(8, Math.min(11, plot.width / 80)));
   const frequencyTicks = 4;
 
   ctx.save();
@@ -1399,7 +1444,8 @@ function drawSdrAxes(ctx, layout, height) {
       : 20;
 
   ctx.save();
-  ctx.font = '10px system-ui, sans-serif';
+  const fontSize = getCanvasFontSize(10);
+  ctx.font = `${fontSize}px system-ui, sans-serif`;
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#94a3b8';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
@@ -1474,9 +1520,9 @@ function drawSdrAxes(ctx, layout, height) {
     ctx.fillStyle = 'rgba(6, 9, 17, 0.82)';
     ctx.fillRect(
       labelX - labelWidth - labelPaddingX,
-      labelY - 10 - labelPaddingY,
+      labelY - fontSize - labelPaddingY,
       labelWidth + labelPaddingX * 2,
-      10 + labelPaddingY * 2
+      fontSize + labelPaddingY * 2
     );
     ctx.fillStyle = '#fde68a';
     ctx.fillText(thresholdLabel, labelX, labelY);
@@ -1531,6 +1577,10 @@ function drawSdrAxes(ctx, layout, height) {
 // Plota o traço FFT e preenche suavemente a área sob o espectro.
 function drawSdrSpectrum(ctx, bins, layout) {
   const baseline = layout.plotY + layout.plotHeight;
+  const lineColor = sdrLineColor.value;
+  const brightness = clamp(Number(sdrLineBrightness.value), 0.4, 2.0);
+  const brightnessRatio = (brightness - 0.4) / 1.6;
+  const fillOpacity = clamp(0.08 + brightnessRatio * 0.32, 0.08, 0.4);
   const powerToY = (powerDbm) => (
     layout.plotY + (-40 - clamp(powerDbm, -140, -40)) / 100 * layout.plotHeight
   );
@@ -1548,8 +1598,8 @@ function drawSdrSpectrum(ctx, bins, layout) {
   ctx.closePath();
 
   const fill = ctx.createLinearGradient(0, layout.plotY, 0, baseline);
-  fill.addColorStop(0, 'rgba(52, 211, 153, 0.30)');
-  fill.addColorStop(1, 'rgba(34, 211, 238, 0.015)');
+  fill.addColorStop(0, hexToRgba(lineColor, fillOpacity));
+  fill.addColorStop(1, hexToRgba(lineColor, fillOpacity * 0.05));
   ctx.fillStyle = fill;
   ctx.fill();
 
@@ -1563,11 +1613,12 @@ function drawSdrSpectrum(ctx, bins, layout) {
       ctx.lineTo(x, y);
     }
   });
-  ctx.strokeStyle = '#34d399';
-  ctx.lineWidth = 1.5;
-  ctx.shadowColor = '#22d3ee';
-  ctx.shadowBlur = 4;
+  ctx.strokeStyle = lineColor;
+  ctx.lineWidth = 1.4 + brightnessRatio * 2;
+  ctx.shadowColor = lineColor;
+  ctx.shadowBlur = brightnessRatio * 18;
   ctx.stroke();
+  ctx.shadowBlur = 0;
   ctx.restore();
 }
 
@@ -1581,6 +1632,16 @@ function renderSdrCanvas(bins, layout, steps) {
   drawSdrWaterfall(sdrContext, bins, layout, steps);
   drawSdrAxes(sdrContext, layout, height);
   drawSdrSpectrum(sdrContext, bins, layout);
+}
+
+// Redesenha o último frame sem avançar o waterfall quando os controles mudam.
+function redrawLastSdrFrame() {
+  if (!sdrState.canvasSize || !sdrState.lastBins) {
+    return;
+  }
+
+  const { width, height } = sdrState.canvasSize;
+  renderSdrCanvas(sdrState.lastBins, getSdrLayout(width, height), 0);
 }
 
 // Atualiza métricas, FFT e waterfall durante o loop de animação existente.
@@ -1676,6 +1737,7 @@ window.addEventListener('resize', resizeSdrCanvas);
 resizeCanvas();
 resizeSdrCanvas();
 updateResults();
+initializeFontControls();
 initializeSpectrogram();
 initializeSdrControls();
 window.requestAnimationFrame(drawFrame);
