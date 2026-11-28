@@ -49,8 +49,20 @@ const waterfallSpeedValue = getElement('waterfallSpeedVal');
 const sdrLineColor = getElement('sdrLineColor');
 const sdrLineBrightness = getElement('sdrLineBrightness');
 const sdrLineBrightnessValue = getElement('sdrLineBrightnessVal');
+const appearanceDrawer = getElement('appearanceDrawer');
+const openAppearanceButton = getElement('openAppearanceBtn');
+const closeAppearanceButton = getElement('closeAppearanceBtn');
+const linkSignalColor = getElement('linkSignalColor');
+const linkSignalBrightness = getElement('linkSignalBrightness');
+const linkSignalBrightnessValue = getElement('linkSignalBrightnessVal');
+const specChirpColor = getElement('specChirpColor');
+const specCursorColor = getElement('specCursorColor');
+const projectorColorsButton = getElement('presetProjectorColorsBtn');
+const resetColorsButton = getElement('resetColorsBtn');
 const sdrPauseButton = getElement('sdrPauseBtn');
 const sdrTriggerStatus = getElement('sdrTriggerStatus');
+const toggleSideBySideButton = getElement('toggleSideBySideBtn');
+const rfChartsContainer = getElement('rfChartsContainer');
 const fontDecreaseButton = getElement('fontDecreaseBtn');
 const fontScaleValue = getElement('fontScaleVal');
 const fontIncreaseButton = getElement('fontIncreaseBtn');
@@ -67,6 +79,22 @@ if (!sdrContext) {
 }
 
 const statusClasses = ['status-good', 'status-weak', 'status-lost'];
+const DEFAULT_APPEARANCE = {
+  linkSignalColor: '#fb923c',
+  linkSignalBrightness: '1.0',
+  specChirpColor: '#4ade80',
+  specCursorColor: '#f8fafc',
+  sdrLineColor: '#facc15',
+  sdrLineBrightness: '1.0'
+};
+const PROJECTOR_APPEARANCE = {
+  linkSignalColor: '#facc15',
+  linkSignalBrightness: '1.6',
+  specChirpColor: '#fde047',
+  specCursorColor: '#ffffff',
+  sdrLineColor: '#ffffff',
+  sdrLineBrightness: '1.8'
+};
 const state = {
   linkMargin: 0,
   status: 'lost',
@@ -454,6 +482,11 @@ function updateSdrControlValues() {
   sdrRearmButton.disabled = sdrTriggerMode.value !== 'single';
 }
 
+// Mantém o percentual de brilho do enlace sincronizado com o controle.
+function updateLinkSignalBrightnessValue() {
+  linkSignalBrightnessValue.textContent = `${Math.round(Number(linkSignalBrightness.value) * 100)}%`;
+}
+
 // Atualiza o texto e a classe visual do indicador de trigger.
 function setSdrTriggerStatus(label, className) {
   sdrTriggerStatus.textContent = label;
@@ -521,6 +554,88 @@ function initializeFontControls() {
   fontIncreaseButton.addEventListener('click', () => applyFontScale(fontScale + 0.1));
   fontResetButton.addEventListener('click', () => applyFontScale(1.0));
   applyFontScale(fontScale);
+}
+
+// Alterna o layout dos gráficos e atualiza os canvases após o reflow.
+function setSideBySideMode(enabled) {
+  document.body.classList.toggle('side-by-side-mode', enabled);
+  toggleSideBySideButton.setAttribute('aria-pressed', String(enabled));
+  toggleSideBySideButton.textContent = enabled ? '▤ Empilhado' : '◫ Lado a Lado';
+
+  const previousSdrBins = sdrState.lastBins;
+  resizeCanvas();
+  resizeSpectrogramCanvas();
+  resizeSdrCanvas();
+  drawFrame(performance.now(), false);
+  renderSpectrogramCanvas();
+
+  if (sdrState.canvasSize) {
+    const bins = previousSdrBins || computeSdrBins(SDR_BIN_COUNT);
+    sdrState.lastBins = bins;
+    renderSdrCanvas(
+      bins,
+      getSdrLayout(sdrState.canvasSize.width, sdrState.canvasSize.height),
+      0
+    );
+  }
+
+  if (enabled) {
+    rfChartsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function initializeSideBySideControls() {
+  toggleSideBySideButton.addEventListener('click', () => {
+    setSideBySideMode(!document.body.classList.contains('side-by-side-mode'));
+  });
+}
+
+// Abre/fecha a gaveta e atualiza seu estado acessível.
+function setAppearanceDrawerOpen(isOpen) {
+  appearanceDrawer.classList.toggle('open', isOpen);
+  appearanceDrawer.setAttribute('aria-hidden', String(!isOpen));
+  (isOpen ? closeAppearanceButton : openAppearanceButton).focus();
+}
+
+// Atualiza os controles e redesenha os três gráficos com uma paleta.
+function applyAppearanceColors(config) {
+  linkSignalColor.value = config.linkSignalColor;
+  linkSignalBrightness.value = config.linkSignalBrightness;
+  specChirpColor.value = config.specChirpColor;
+  specCursorColor.value = config.specCursorColor;
+  sdrLineColor.value = config.sdrLineColor;
+  sdrLineBrightness.value = config.sdrLineBrightness;
+
+  updateLinkSignalBrightnessValue();
+  updateSdrControlValues();
+  redrawLinkCanvas();
+  redrawSpectrogram();
+  redrawLastSdrFrame();
+}
+
+// Registra os controles da gaveta e seus atalhos de aparência.
+function initializeAppearanceControls() {
+  openAppearanceButton.addEventListener('click', () => {
+    setAppearanceDrawerOpen(!appearanceDrawer.classList.contains('open'));
+  });
+  closeAppearanceButton.addEventListener('click', () => setAppearanceDrawerOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && appearanceDrawer.classList.contains('open')) {
+      setAppearanceDrawerOpen(false);
+    }
+  });
+
+  linkSignalColor.addEventListener('input', redrawLinkCanvas);
+  linkSignalBrightness.addEventListener('input', () => {
+    updateLinkSignalBrightnessValue();
+    redrawLinkCanvas();
+  });
+  specChirpColor.addEventListener('input', redrawSpectrogram);
+  specCursorColor.addEventListener('input', redrawSpectrogram);
+
+  projectorColorsButton.addEventListener('click', () => applyAppearanceColors(PROJECTOR_APPEARANCE));
+  resetColorsButton.addEventListener('click', () => applyAppearanceColors(DEFAULT_APPEARANCE));
+  updateLinkSignalBrightnessValue();
 }
 
 // Conecta os controles da seção ao estado de transmissão.
@@ -656,24 +771,26 @@ function getBeamWidth(gain) {
 }
 
 // Preenche um lóbulo elíptico com bordas suavizadas por gradiente radial.
-function drawGradientLobe(ctx, x, y, radiusX, radiusY, color, opacity) {
+function drawGradientLobe(ctx, x, y, radiusX, radiusY, color, opacity, brightness) {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
   ctx.clip();
 
   const gradient = ctx.createRadialGradient(x, y, 0, x, y, radiusX);
-  gradient.addColorStop(0, color);
-  gradient.addColorStop(0.55, color);
+  const fillColor = hexToRgba(color, clamp(opacity * brightness, 0, 1));
+  gradient.addColorStop(0, fillColor);
+  gradient.addColorStop(0.55, fillColor);
   gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.globalAlpha = opacity;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 1.5 * brightness;
   ctx.fillStyle = gradient;
   ctx.fillRect(x - radiusX, y - radiusY, radiusX * 2, radiusY * 2);
   ctx.restore();
 }
 
 // Desenha um setor radial difuso usado no feixe principal e nos lóbulos laterais.
-function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity) {
+function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity, brightness) {
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(x, y);
@@ -684,21 +801,23 @@ function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity)
   const centerX = x + Math.cos(angle) * radius * 0.45;
   const centerY = y + Math.sin(angle) * radius * 0.45;
   const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius * 0.7);
-  gradient.addColorStop(0, color);
-  gradient.addColorStop(0.58, color);
+  const fillColor = hexToRgba(color, clamp(opacity * brightness, 0, 1));
+  gradient.addColorStop(0, fillColor);
+  gradient.addColorStop(0.58, fillColor);
   gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
-  ctx.globalAlpha = opacity;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 1.5 * brightness;
   ctx.fillStyle = gradient;
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   ctx.restore();
 }
 
 // Desenha a área de cobertura conforme o tipo e a orientação da antena.
-function drawRadiationPattern(ctx, x, y, gain, direction, color) {
+function drawRadiationPattern(ctx, x, y, gain, direction, color, brightness) {
   const { type } = getAntennaType(gain);
 
   if (type === 'isotropic') {
-    drawGradientLobe(ctx, x, y, 54, 54, color, 0.2);
+    drawGradientLobe(ctx, x, y, 54, 54, color, 0.2, brightness);
     return;
   }
 
@@ -706,8 +825,8 @@ function drawRadiationPattern(ctx, x, y, gain, direction, color) {
     const omniRatio = clamp((gain - 1.5) / (6 - 1.5), 0, 1);
     const length = 72 + 38 * omniRatio;
     const height = 18 - 8 * omniRatio;
-    drawGradientLobe(ctx, x - length * 0.47, y, length * 0.55, height, color, 0.28);
-    drawGradientLobe(ctx, x + length * 0.47, y, length * 0.55, height, color, 0.28);
+    drawGradientLobe(ctx, x - length * 0.47, y, length * 0.55, height, color, 0.28, brightness);
+    drawGradientLobe(ctx, x + length * 0.47, y, length * 0.55, height, color, 0.28, brightness);
     return;
   }
 
@@ -715,9 +834,9 @@ function drawRadiationPattern(ctx, x, y, gain, direction, color) {
   const length = 105 + 80 * directionalRatio;
   const halfAngle = (30 - 18 * directionalRatio) * Math.PI / 180;
   const mainAngle = direction === 1 ? 0 : Math.PI;
-  drawGradientSector(ctx, x, y, length, mainAngle, halfAngle, color, 0.2);
-  drawGradientSector(ctx, x, y, length * 0.32, mainAngle - Math.PI / 3, Math.PI / 12, color, 0.06);
-  drawGradientSector(ctx, x, y, length * 0.32, mainAngle + Math.PI / 3, Math.PI / 12, color, 0.06);
+  drawGradientSector(ctx, x, y, length, mainAngle, halfAngle, color, 0.2, brightness);
+  drawGradientSector(ctx, x, y, length * 0.32, mainAngle - Math.PI / 3, Math.PI / 12, color, 0.06, brightness);
+  drawGradientSector(ctx, x, y, length * 0.32, mainAngle + Math.PI / 3, Math.PI / 12, color, 0.06, brightness);
 }
 
 // Desenha o radiador escolhido pelo ganho, orientando antenas direcionais.
@@ -854,15 +973,15 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
     ? 0.56 + 0.2 * clamp((state.linkMargin + 30) / 30, 0, 1)
     : 1;
   const maxRadius = distance * reachRatio;
-  const color = isLost ? '#f87171' : isWeak ? '#fbbf24' : '#34d399';
+  const brightness = clamp(Number(linkSignalBrightness.value), 0.5, 2.0);
+  const color = isLost ? '#f87171' : linkSignalColor.value;
   const waveCount = isLost ? 4 : isWeak ? 5 : 5 + Math.round(strength * 3);
   const waveSpacing = (isLost ? 64 : 64 - 14 * strength) * scale;
   const beamGradient = context.createLinearGradient(tx, ty, tx + dx * reachRatio, ty + dy * reachRatio);
-  beamGradient.addColorStop(0, isLost ? 'rgba(248, 113, 113, 0.16)' : 'rgba(34, 211, 238, 0.2)');
-  beamGradient.addColorStop(1, isLost ? 'rgba(248, 113, 113, 0.01)' : 'rgba(52, 211, 153, 0.02)');
+  beamGradient.addColorStop(0, hexToRgba(color, (isLost ? 0.16 : 0.2) * brightness));
+  beamGradient.addColorStop(1, hexToRgba(color, (isLost ? 0.01 : 0.02) * brightness));
 
   context.save();
-  context.globalAlpha = isLost ? 0.45 : 0.5;
   context.fillStyle = beamGradient;
   context.beginPath();
   context.moveTo(tx, ty);
@@ -874,22 +993,27 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
   context.closePath();
   context.fill();
 
-  context.globalAlpha = isLost ? 0.25 : 0.12 + gainRatio * 0.2;
+  context.globalAlpha = clamp(
+    (isLost ? 0.25 : 0.12 + gainRatio * 0.2) * brightness,
+    0,
+    1
+  );
   context.strokeStyle = color;
-  context.lineWidth = (1 + gainRatio * 1.8) * scale;
+  context.lineWidth = (1 + gainRatio * 1.8) * brightness * scale;
+  context.shadowColor = color;
+  context.shadowBlur = 1.5 * brightness;
+  context.setLineDash(isLost ? [7 * scale, 4 * scale] : []);
   context.beginPath();
   context.moveTo(tx, ty);
   context.lineTo(tx + dx * reachRatio, ty + dy * reachRatio);
   context.stroke();
+  context.setLineDash([]);
 
   context.globalAlpha = 1;
   context.setLineDash([4 * scale, 7 * scale]);
-  context.strokeStyle = isLost
-    ? 'rgba(248, 113, 113, 0.2)'
-    : isWeak
-      ? 'rgba(251, 191, 36, 0.23)'
-      : 'rgba(52, 211, 153, 0.2)';
-  context.lineWidth = scale;
+  context.strokeStyle = hexToRgba(color, (isWeak ? 0.23 : 0.2) * brightness);
+  context.lineWidth = brightness * scale;
+  context.shadowBlur = 0;
   context.beginPath();
   context.moveTo(tx, ty);
   context.lineTo(tx + dx * reachRatio, ty + dy * reachRatio);
@@ -916,14 +1040,16 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
       continue;
     }
 
-    context.globalAlpha = opacity;
+    context.globalAlpha = clamp(opacity * brightness, 0, 1);
     context.strokeStyle = color;
     const lineWidth = isWeak
       ? 1.5 + 0.5 * clamp(state.linkMargin / 10, 0, 1)
       : isLost
         ? 1.5
         : 2 + 1.8 * strength;
-    context.lineWidth = lineWidth * scale;
+    context.lineWidth = lineWidth * brightness * scale;
+    context.shadowColor = color;
+    context.shadowBlur = 1.5 * brightness;
     context.beginPath();
     context.arc(
       tx,
@@ -936,6 +1062,7 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
   }
 
   context.globalAlpha = 1;
+  context.shadowBlur = 0;
   context.restore();
 }
 
@@ -1105,15 +1232,17 @@ function drawSpectrogramSymbols(ctx, plot) {
   const symbols = spectrogramState.symbols;
   const columnWidth = plot.width / symbols.length;
   const position = getSpectrogramPosition();
+  const chirpColor = specChirpColor.value;
+  const cursorColor = specCursorColor.value;
 
   symbols.forEach((symbol, index) => {
     const columnX = plot.x + index * columnWidth;
     if (index === position.index) {
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.045)';
+      ctx.fillStyle = hexToRgba(cursorColor, 0.07);
       ctx.fillRect(columnX, plot.y, columnWidth, plot.height);
     }
 
-    drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, 1, '#22d3ee', 0.17, false);
+    drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, 1, chirpColor, 0.17, false);
 
     const visibleProgress = index < position.index
       ? 1
@@ -1121,7 +1250,6 @@ function drawSpectrogramSymbols(ctx, plot) {
         ? position.progress
         : 0;
     if (visibleProgress > 0) {
-      const traceColor = index === position.index ? '#facc15' : '#22d3ee';
       const traceOpacity = index === position.index ? 0.98 : 0.72;
       drawChirpTrace(
         ctx,
@@ -1130,7 +1258,7 @@ function drawSpectrogramSymbols(ctx, plot) {
         plot,
         columnWidth,
         visibleProgress,
-        traceColor,
+        chirpColor,
         traceOpacity,
         true
       );
@@ -1140,7 +1268,7 @@ function drawSpectrogramSymbols(ctx, plot) {
     const initialY = plot.y + (0.5 - initialFrequency) * plot.height;
     ctx.save();
     ctx.fillStyle = '#e0f2fe';
-    ctx.shadowColor = '#22d3ee';
+    ctx.shadowColor = chirpColor;
     ctx.shadowBlur = 4;
     ctx.beginPath();
     ctx.arc(columnX + 2.5, initialY, 2, 0, Math.PI * 2);
@@ -1151,9 +1279,9 @@ function drawSpectrogramSymbols(ctx, plot) {
   const cursorX = plot.x + (position.index + position.progress) * columnWidth;
   ctx.save();
   ctx.globalAlpha = 0.8;
-  ctx.strokeStyle = '#f8fafc';
+  ctx.strokeStyle = cursorColor;
   ctx.lineWidth = 1;
-  ctx.shadowColor = '#67e8f9';
+  ctx.shadowColor = cursorColor;
   ctx.shadowBlur = 5;
   ctx.beginPath();
   ctx.moveTo(cursorX, plot.y);
@@ -1162,48 +1290,59 @@ function drawSpectrogramSymbols(ctx, plot) {
   ctx.restore();
 }
 
-// Renderiza o espectrograma continuamente e avança a transmissão quando ativa.
-function drawSpectrogramFrame(timestamp) {
-  if (spectrogramCanvasSize) {
-    const { width, height, scaleX, scaleY } = spectrogramCanvasSize;
-    if (spectrogramState.playing) {
-      if (spectrogramState.lastFrameTimestamp !== null) {
-        const elapsed = Math.min(100, Math.max(0, timestamp - spectrogramState.lastFrameTimestamp));
-        spectrogramState.progress += elapsed * spectrogramState.speed / SPECTROGRAM_SYMBOL_PLAYBACK_MS;
-      }
-      spectrogramState.lastFrameTimestamp = timestamp;
-
-      if (spectrogramState.progress >= spectrogramState.symbols.length) {
-        if (loopToggle.checked) {
-          spectrogramState.progress %= spectrogramState.symbols.length;
-        } else {
-          spectrogramState.progress = spectrogramState.symbols.length;
-          spectrogramState.playing = false;
-          spectrogramState.lastFrameTimestamp = null;
-          playPauseButton.textContent = 'Transmitir';
-        }
-      }
-    }
-
-    spectrogramContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-    spectrogramContext.clearRect(0, 0, width, height);
-    spectrogramContext.fillStyle = '#090d16';
-    spectrogramContext.fillRect(0, 0, width, height);
-
-    const plot = {
-      x: 54,
-      y: 38,
-      width: Math.max(1, width - 70),
-      height: Math.max(1, height - 72)
-    };
-    drawSpectrogramNoise(spectrogramContext, plot);
-    drawSpectrogramAxes(spectrogramContext, plot, spectrogramState.symbols);
-    drawSpectrogramSymbols(spectrogramContext, plot);
-    updateSpectrogramMetadata();
+// Desenha o estado atual do espectrograma sem avançar a animação.
+function renderSpectrogramCanvas() {
+  if (!spectrogramCanvasSize) {
+    return;
   }
 
+  const { width, height, scaleX, scaleY } = spectrogramCanvasSize;
+  spectrogramContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  spectrogramContext.clearRect(0, 0, width, height);
+  spectrogramContext.fillStyle = '#090d16';
+  spectrogramContext.fillRect(0, 0, width, height);
+
+  const plot = {
+    x: 54,
+    y: 38,
+    width: Math.max(1, width - 70),
+    height: Math.max(1, height - 72)
+  };
+  drawSpectrogramNoise(spectrogramContext, plot);
+  drawSpectrogramAxes(spectrogramContext, plot, spectrogramState.symbols);
+  drawSpectrogramSymbols(spectrogramContext, plot);
+  updateSpectrogramMetadata();
+}
+
+// Renderiza o espectrograma continuamente e avança a transmissão quando ativa.
+function drawSpectrogramFrame(timestamp) {
+  if (spectrogramCanvasSize && spectrogramState.playing) {
+    if (spectrogramState.lastFrameTimestamp !== null) {
+      const elapsed = Math.min(100, Math.max(0, timestamp - spectrogramState.lastFrameTimestamp));
+      spectrogramState.progress += elapsed * spectrogramState.speed / SPECTROGRAM_SYMBOL_PLAYBACK_MS;
+    }
+    spectrogramState.lastFrameTimestamp = timestamp;
+
+    if (spectrogramState.progress >= spectrogramState.symbols.length) {
+      if (loopToggle.checked) {
+        spectrogramState.progress %= spectrogramState.symbols.length;
+      } else {
+        spectrogramState.progress = spectrogramState.symbols.length;
+        spectrogramState.playing = false;
+        spectrogramState.lastFrameTimestamp = null;
+        playPauseButton.textContent = 'Transmitir';
+      }
+    }
+  }
+
+  renderSpectrogramCanvas();
   drawSdrFrame();
   window.requestAnimationFrame(drawSpectrogramFrame);
+}
+
+// Repinta imediatamente com as cores escolhidas, inclusive durante a pausa.
+function redrawSpectrogram() {
+  renderSpectrogramCanvas();
 }
 
 // Calcula o RSSI recebido e a SNR estimada usando o piso de ruído fixo.
@@ -1533,13 +1672,13 @@ function drawSdrAxes(ctx, layout, height) {
     const triggerY = powerToY(triggerLevel);
     ctx.save();
     ctx.setLineDash([5, 4]);
-    ctx.strokeStyle = '#f59e0b';
+    ctx.strokeStyle = '#fb7185';
     ctx.beginPath();
     ctx.moveTo(layout.plotX, triggerY);
     ctx.lineTo(layout.plotX + layout.plotWidth, triggerY);
     ctx.stroke();
     ctx.restore();
-    ctx.fillStyle = '#fbbf24';
+    ctx.fillStyle = '#fb7185';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
     ctx.fillText(`Trig: ${triggerLevel.toFixed(0)} dBm`, layout.plotX + 4, triggerY - 4);
@@ -1677,7 +1816,7 @@ function drawSdrFrame() {
   renderSdrCanvas(sdrState.lastBins, layout, steps);
 }
 
-function drawFrame(timestamp) {
+function drawFrame(timestamp, scheduleNextFrame = true) {
   if (canvasSize) {
     const { width, height, scaleX, scaleY } = canvasSize;
     const scale = Math.min(width / 600, height / 300);
@@ -1692,22 +1831,19 @@ function drawFrame(timestamp) {
     drawBackground(width, height, groundY, scale);
     drawSignalWaves(tx, antennaY, receiverX, antennaY, scale, elapsed, state.gTx);
 
-    const patternColor = state.linkMargin < 0
-      ? '#f87171'
-      : state.linkMargin < 10
-        ? '#fbbf24'
-        : '#34d399';
+    const linkBrightness = clamp(Number(linkSignalBrightness.value), 0.5, 2.0);
+    const patternColor = state.linkMargin < 0 ? '#f87171' : linkSignalColor.value;
 
     context.save();
     context.translate(tx, antennaY);
     context.scale(scale, scale);
-    drawRadiationPattern(context, 0, 0, state.gTx, 1, patternColor);
+    drawRadiationPattern(context, 0, 0, state.gTx, 1, patternColor, linkBrightness);
     context.restore();
 
     context.save();
     context.translate(receiverX, antennaY);
     context.scale(scale, scale);
-    drawRadiationPattern(context, 0, 0, state.gRx, -1, patternColor);
+    drawRadiationPattern(context, 0, 0, state.gRx, -1, patternColor, linkBrightness);
     context.restore();
 
     context.save();
@@ -1728,7 +1864,14 @@ function drawFrame(timestamp) {
     drawCanvasLegend(width, scale);
   }
 
-  window.requestAnimationFrame(drawFrame);
+  if (scheduleNextFrame) {
+    window.requestAnimationFrame(drawFrame);
+  }
+}
+
+// Repinta imediatamente o enlace sem criar outro ciclo de animação.
+function redrawLinkCanvas() {
+  drawFrame(performance.now(), false);
 }
 
 window.addEventListener('resize', resizeCanvas);
@@ -1740,5 +1883,7 @@ updateResults();
 initializeFontControls();
 initializeSpectrogram();
 initializeSdrControls();
+initializeAppearanceControls();
+initializeSideBySideControls();
 window.requestAnimationFrame(drawFrame);
 window.requestAnimationFrame(drawSpectrogramFrame);

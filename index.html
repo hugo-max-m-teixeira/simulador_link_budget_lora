@@ -31,6 +31,62 @@
   </script>
 </head>
 <body>
+  <button id="openAppearanceBtn" class="appearance-toggle-btn" type="button" aria-label="Abrir ajustes de aparência">🎨 Aparência</button>
+
+  <aside id="appearanceDrawer" class="appearance-drawer" aria-hidden="true">
+    <div class="appearance-drawer-header">
+      <h2>Aparência dos Gráficos</h2>
+      <button id="closeAppearanceBtn" type="button" aria-label="Fechar">✕</button>
+    </div>
+
+    <div class="appearance-drawer-content">
+      <section class="appearance-group" aria-labelledby="appearance-link-title">
+        <h3 id="appearance-link-title">Enlace LoRa</h3>
+        <label class="appearance-control" for="linkSignalColor">
+          <span>Cor do sinal/feixe</span>
+          <input type="color" id="linkSignalColor" value="#fb923c">
+        </label>
+        <label class="appearance-control" for="linkSignalBrightness">
+          <span>Brilho/Espessura</span>
+          <span class="appearance-control-value">
+            <input type="range" id="linkSignalBrightness" min="0.5" max="2.0" step="0.1" value="1.0">
+            <span id="linkSignalBrightnessVal">100%</span>
+          </span>
+        </label>
+      </section>
+
+      <section class="appearance-group" aria-labelledby="appearance-spec-title">
+        <h3 id="appearance-spec-title">Espectrograma (CSS)</h3>
+        <label class="appearance-control" for="specChirpColor">
+          <span>Cor dos chirps</span>
+          <input type="color" id="specChirpColor" value="#4ade80">
+        </label>
+        <label class="appearance-control" for="specCursorColor">
+          <span>Cor do cursor</span>
+          <input type="color" id="specCursorColor" value="#f8fafc">
+        </label>
+      </section>
+
+      <section class="appearance-group" aria-labelledby="appearance-sdr-title">
+        <h3 id="appearance-sdr-title">SDR Virtual (FFT)</h3>
+        <label class="appearance-control sdr-control sdr-line-color-control" for="sdrLineColor">
+          <span>Cor FFT</span>
+          <input type="color" id="sdrLineColor" value="#facc15">
+        </label>
+        <label class="appearance-control sdr-control sdr-line-brightness-control" for="sdrLineBrightness">
+          <span>Brilho FFT</span>
+          <input type="range" id="sdrLineBrightness" min="0.4" max="2.0" step="0.1" value="1.0">
+          <span id="sdrLineBrightnessVal">100%</span>
+        </label>
+      </section>
+    </div>
+
+    <div class="appearance-drawer-actions">
+      <button id="presetProjectorColorsBtn" type="button">Alto Contraste (Projetor)</button>
+      <button id="resetColorsBtn" type="button">Restaurar Padrão</button>
+    </div>
+  </aside>
+
   <header class="page-header">
     <div class="page-header-top">
       <h1>Simulador de Enlace LoRa</h1>
@@ -161,6 +217,11 @@
       </details>
     </section>
 
+    <div class="rf-charts-toolbar" role="group" aria-label="Modo de visualização dos gráficos">
+      <button id="toggleSideBySideBtn" class="side-by-side-toggle" type="button" aria-pressed="false" title="Alternar entre visualização empilhada e lado a lado">◫ Lado a Lado</button>
+    </div>
+
+    <div id="rfChartsContainer" class="rf-charts-container">
     <section class="spectrogram-section" aria-labelledby="spectrogram-title">
       <div class="spectrogram-header">
         <h2 id="spectrogram-title">Simulador de Transmissão de Símbolos LoRa (Espectrograma CSS)</h2>
@@ -201,9 +262,9 @@
         <div class="spectrogram-control spectrogram-speed-control">
           <div class="spectrogram-speed-label">
             <label for="speedRange">Velocidade da animação</label>
-            <output id="speedValue" for="speedRange">1.0x</output>
+            <output id="speedValue" for="speedRange">0.30x</output>
           </div>
-          <input id="speedRange" type="range" min="0.05" max="2.0" step="0.05" value="1.00">
+          <input id="speedRange" type="range" min="0.05" max="2.0" step="0.05" value="0.30">
         </div>
 
         <div class="spectrogram-control spectrogram-actions" role="group" aria-label="Controles de transmissão">
@@ -272,19 +333,8 @@
         <label class="sdr-control sdr-waterfall-speed-control" for="waterfallSpeedRange">
           <span>Velocidade do Waterfall</span>
           <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Controla a taxa de rolagem vertical da cascata para facilitar a inspeção dos chirps.</span></span>
-          <input id="waterfallSpeedRange" type="range" min="0.05" max="3.0" step="0.05" value="1.00">
-          <span id="waterfallSpeedVal">1.0x</span>
-        </label>
-
-        <label class="sdr-control sdr-line-color-control">
-          <span>Cor FFT</span>
-          <input type="color" id="sdrLineColor" value="#22d3ee">
-        </label>
-
-        <label class="sdr-control sdr-line-brightness-control" for="sdrLineBrightness">
-          <span>Brilho FFT</span>
-          <input type="range" id="sdrLineBrightness" min="0.4" max="2.0" step="0.1" value="1.0">
-          <span id="sdrLineBrightnessVal">100%</span>
+          <input id="waterfallSpeedRange" type="range" min="0.05" max="3.0" step="0.05" value="0.30">
+          <span id="waterfallSpeedVal">0.30x</span>
         </label>
 
         <button class="sdr-control-button" id="sdrPauseBtn" type="button">Pausar SDR</button>
@@ -302,6 +352,7 @@
         </div>
       </details>
     </section>
+    </div>
   </main>
 </body>
 </html>
