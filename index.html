@@ -138,6 +138,149 @@
         <h3>Status do Enlace</h3>
         <p id="linkStatus">Aguardando simulação</p>
       </div>
+
+      <details class="didactic-note">
+        <summary>Nota Didática: Equação de Enlace e Diretividade das Antenas</summary>
+        <div class="note-content">
+          <p>A margem indica quanto o sinal recebido excede a sensibilidade do receptor: <strong>Margem de Link = EIRP - LPath + GRx - THRx</strong>. EIRP combina a potência transmitida e o ganho da antena TX; LPath representa a perda no percurso.</p>
+          <ul>
+            <li><strong>Isotrópica (0 dBi):</strong> irradia igualmente em todas as direções e aparece como uma esfera.</li>
+            <li><strong>Omnidirecional:</strong> o dipolo irradia em formato de 8 no plano horizontal.</li>
+            <li><strong>Direcional:</strong> a Yagi-Uda concentra a energia em um feixe apontado.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <section class="spectrogram-section" aria-labelledby="spectrogram-title">
+      <div class="spectrogram-header">
+        <h2 id="spectrogram-title">Simulador de Transmissão de Símbolos LoRa (Espectrograma CSS)</h2>
+        <span class="info-tooltip" tabindex="0" aria-label="Sobre os símbolos LoRa">i<span class="tooltip-text" role="tooltip">Cada símbolo LoRa desloca a frequência inicial do chirp linear, alterando o ponto de partida da varredura de frequência.</span></span>
+      </div>
+
+      <div class="spectrogram-controls" role="group" aria-label="Controles do espectrograma">
+        <div class="spectrogram-control">
+          <div class="spectrogram-control-label-row">
+            <label for="sfSelect">Fator de espalhamento (SF)</label>
+            <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Fator de Espalhamento (7 a 12): define quantos bits cada símbolo carrega e o total de símbolos possíveis (M = 2^SF). SF maior aumenta o alcance, mas dobra a duração do símbolo.</span></span>
+          </div>
+          <select id="sfSelect" name="spreadingFactor">
+            <option value="7" selected>SF7</option>
+            <option value="8">SF8</option>
+            <option value="9">SF9</option>
+            <option value="10">SF10</option>
+            <option value="11">SF11</option>
+            <option value="12">SF12</option>
+          </select>
+        </div>
+
+        <div class="spectrogram-control">
+          <div class="spectrogram-control-label-row">
+            <label for="symbolsInput">Símbolos (um ou mais, separados por vírgula)</label>
+            <span class="info-tooltip spectrogram-symbol-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Valores inteiros de 0 a M-1. Cada símbolo define a frequência inicial (f0) do chirp linear dentro do canal.</span></span>
+          </div>
+          <input id="symbolsInput" name="symbols" type="text" value="0, 32, 64, 96" spellcheck="false">
+        </div>
+
+        <div class="spectrogram-control spectrogram-random-control">
+          <div class="spectrogram-random-actions">
+            <input id="randomCountInput" type="number" min="1" max="32" value="4" aria-label="Quantidade de símbolos aleatórios">
+            <button class="spectrogram-button spectrogram-button-secondary" id="randomSymbolsBtn" type="button">Aleatórios</button>
+          </div>
+        </div>
+
+        <div class="spectrogram-control spectrogram-speed-control">
+          <div class="spectrogram-speed-label">
+            <label for="speedRange">Velocidade da animação</label>
+            <output id="speedValue" for="speedRange">1.0x</output>
+          </div>
+          <input id="speedRange" type="range" min="0.2" max="2.0" step="0.1" value="1.0">
+        </div>
+
+        <div class="spectrogram-control spectrogram-actions" role="group" aria-label="Controles de transmissão">
+          <div class="spectrogram-playback-controls">
+            <button class="spectrogram-button spectrogram-button-primary" id="playPauseBtn" type="button">Transmitir</button>
+            <label class="spectrogram-loop-control"><input id="loopToggle" type="checkbox" checked> Loop</label>
+          </div>
+          <button class="spectrogram-button spectrogram-button-secondary" id="resetSpecBtn" type="button">Reiniciar</button>
+        </div>
+      </div>
+
+      <div class="spectrogram-metadata" role="group" aria-label="Metadados da transmissão" aria-live="polite">
+        <p><span>Faixa de símbolos</span><output id="symbolRangeOutput">0 a 127 (M = 128)</output></p>
+        <p><span>Duração do símbolo (BW = 125 kHz) <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Tempo de duração de um único símbolo (M / BW). Para BW = 125 kHz, varia de ~1,02 ms (SF7) a ~32,77 ms (SF12).</span></span></span><output id="symbolDurationOutput">1,02 ms</output></p>
+        <p><span>Símbolo atual e frequência inicial</span><output id="currentSymbolOutput">Símbolo: 0 | f0: -62,5 kHz</output></p>
+      </div>
+
+      <canvas id="spectrogramCanvas" width="900" height="320" aria-label="Espectrograma da transmissão de símbolos LoRa">
+        Seu navegador não oferece suporte ao elemento canvas.
+      </canvas>
+
+      <details class="didactic-note">
+        <summary>Nota Didática: Como funciona a Modulação LoRa (CSS)?</summary>
+        <div class="note-content">
+          <ul>
+            <li><strong>Envoltória constante (semelhante a FM, não AM):</strong> a informação está na frequência inicial (f0) de um chirp linear e no instante do salto cíclico (wrap-around).</li>
+            <li><strong>Compromisso do Spreading Factor (SF):</strong> cada aumento de 1 no SF dobra a duração do símbolo (Tsym) e o ganho de processamento, ampliando o alcance ao custo de menor taxa de dados.</li>
+            <li><strong>Sincronismo no receptor:</strong> pacotes LoRa iniciam com um Preâmbulo (up-chirps com s = 0), seguido por down-chirps (SFD) para o receptor alinhar t = 0 antes de ler os símbolos do payload.</li>
+          </ul>
+        </div>
+      </details>
+    </section>
+
+    <section class="sdr-section" aria-labelledby="sdr-title">
+      <div class="sdr-header">
+        <h2 id="sdr-title">SDR Virtual — Espectro (FFT) e Waterfall</h2>
+        <span class="info-tooltip" tabindex="0" aria-label="Sobre o SDR virtual">i<span class="tooltip-text" role="tooltip">O gráfico simula a recepção em tempo real com ruído branco aditivo gaussiano (AWGN), combinando o RSSI do enlace com os chirps transmitidos.</span></span>
+      </div>
+
+      <div class="sdr-metadata" role="group" aria-label="Métricas de recepção SDR" aria-live="polite">
+        <p><span>RSSI Recebido <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Potência total do sinal que chega ao receptor (EIRP - LPath + GRx), em dBm.</span></span></span><strong><span id="sdrRssiVal">--</span> dBm</strong></p>
+        <p><span>Piso de Ruído <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Nível médio do ruído branco térmico (AWGN) no canal de 125 kHz (~ -117 dBm).</span></span></span><strong>~ -117 dBm</strong></p>
+        <p><span>SNR Estimada <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Relação Sinal-Ruído (RSSI - Piso de Ruído). O LoRa consegue decodificar sinais mesmo com SNR negativa em SFs altos.</span></span></span><strong><span id="sdrSnrVal">--</span> dB</strong></p>
+      </div>
+
+      <div class="sdr-controls" role="group" aria-label="Controles do SDR Virtual">
+        <label class="sdr-control" for="sdrTriggerMode">
+          <span>Modo de Trigger</span>
+          <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Controle de disparo estilo osciloscópio: Sem Trigger/Auto (contínuo), Normal (atualiza só acima do nível) e Single (captura uma vez e congela).</span></span>
+          <select id="sdrTriggerMode">
+            <option value="off" selected>Sem Trigger</option>
+            <option value="auto">Auto</option>
+            <option value="normal">Normal</option>
+            <option value="single">Single</option>
+          </select>
+        </label>
+
+        <label class="sdr-control sdr-trigger-level-control" for="sdrTriggerLevel">
+          <span>Nível</span>
+          <input id="sdrTriggerLevel" type="range" min="-130" max="-50" step="1" value="-105">
+          <span id="sdrTriggerLevelVal">-105 dBm</span>
+        </label>
+
+        <button class="sdr-control-button" id="sdrRearmBtn" type="button">Rearmar</button>
+
+        <label class="sdr-control sdr-waterfall-speed-control" for="waterfallSpeedRange">
+          <span>Velocidade do Waterfall</span>
+          <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Controla a taxa de rolagem vertical da cascata para facilitar a inspeção dos chirps.</span></span>
+          <input id="waterfallSpeedRange" type="range" min="0.2" max="3.0" step="0.1" value="1.0">
+          <span id="waterfallSpeedVal">1.0x</span>
+        </label>
+
+        <button class="sdr-control-button" id="sdrPauseBtn" type="button">Pausar SDR</button>
+        <span id="sdrTriggerStatus" class="trigger-badge trigger-off" role="status" aria-live="polite">SEM TRIGGER</span>
+      </div>
+
+      <canvas id="sdrCanvas" width="900" height="360" aria-label="Espectro FFT e waterfall do SDR virtual">
+        Seu navegador não oferece suporte ao elemento canvas.
+      </canvas>
+
+      <details class="didactic-note">
+        <summary>Nota Didática: Leitura do Espectro (FFT), Waterfall e Trigger</summary>
+        <div class="note-content">
+          <p>No <strong>FFT</strong>, observe o chirp deslocando-se ao longo do eixo de frequência; no <strong>Waterfall</strong>, a mesma varredura aparece como uma diagonal. Quando o Path Loss aumenta, o sinal enfraquece em relação ao ruído branco (AWGN), tornando o traço menos evidente. Use o modo <strong>Single</strong> para capturar uma passagem, congelar o gráfico e medir o pico.</p>
+        </div>
+      </details>
     </section>
   </main>
 </body>

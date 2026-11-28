@@ -433,9 +433,526 @@ input[type="range"]:focus-visible {
   color: #fca5a5;
 }
 
+.spectrogram-section {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: clamp(1.1rem, 2.5vw, 1.75rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: rgb(30 41 59 / 92%);
+  box-shadow: 0 18px 45px rgb(2 8 23 / 22%);
+}
+
+.spectrogram-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.spectrogram-header h2 {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+
+.spectrogram-header .info-tooltip {
+  margin-top: 0.1rem;
+}
+
+.spectrogram-controls {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.7fr) minmax(220px, 1.5fr) auto minmax(150px, 0.9fr) auto;
+  align-items: end;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+
+.spectrogram-control {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+}
+
+.spectrogram-control-label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.spectrogram-control label,
+.spectrogram-control-label {
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.spectrogram-control input[type="text"],
+.spectrogram-control select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid #475569;
+  border-radius: 0.5rem;
+  outline: none;
+  background: #0f172a;
+  color: #f8fafc;
+  font: inherit;
+}
+
+.spectrogram-control input[type="text"]:focus-visible,
+.spectrogram-control select:focus-visible {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgb(34 211 238 / 18%);
+}
+
+.spectrogram-speed-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.spectrogram-speed-label output {
+  color: #a5f3fc;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.spectrogram-button {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.spectrogram-button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 3px;
+}
+
+.spectrogram-button-primary {
+  border-color: #0891b2;
+  background: #0e7490;
+  color: #ecfeff;
+}
+
+.spectrogram-button-primary:hover {
+  border-color: var(--cyan);
+  background: #0e879f;
+}
+
+.spectrogram-button-secondary {
+  border-color: #3b5068;
+  background: #172338;
+  color: #cbd5e1;
+}
+
+.spectrogram-button-secondary:hover {
+  border-color: rgb(34 211 238 / 65%);
+  background: #1b3045;
+  color: #e0faff;
+}
+
+.spectrogram-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.spectrogram-random-control {
+  display: flex;
+  align-items: flex-end;
+}
+
+.spectrogram-random-actions,
+.spectrogram-playback-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#randomCountInput {
+  width: 60px;
+  min-width: 60px;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.35rem;
+  border: 1px solid #475569;
+  border-radius: 0.5rem;
+  outline: none;
+  background: #0f172a;
+  color: #f8fafc;
+  font: inherit;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+#randomCountInput:focus-visible {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px rgb(34 211 238 / 18%);
+}
+
+.spectrogram-loop-control {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.55rem;
+  border: 1px solid #3b5068;
+  border-radius: 0.5rem;
+  background: #172338;
+  color: #cbd5e1;
+  cursor: pointer;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.spectrogram-loop-control input {
+  margin: 0;
+  accent-color: var(--cyan);
+  cursor: pointer;
+}
+
+.spectrogram-metadata {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgb(71 85 105 / 72%);
+  border-radius: 0.65rem;
+  background: rgb(15 23 42 / 62%);
+}
+
+.spectrogram-metadata p {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.spectrogram-metadata p span {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.spectrogram-metadata output {
+  overflow-wrap: anywhere;
+}
+
+#spectrogramCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #334155;
+  border-radius: 0.75rem;
+  background: #090d16;
+}
+
+.sdr-section {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: clamp(1.1rem, 2.5vw, 1.75rem);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: rgb(30 41 59 / 92%);
+  box-shadow: 0 18px 45px rgb(2 8 23 / 22%);
+}
+
+.sdr-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+.sdr-header h2 {
+  margin: 0;
+  color: #f1f5f9;
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+}
+
+.sdr-header .info-tooltip {
+  margin-top: 0.1rem;
+}
+
+.sdr-metadata {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgb(71 85 105 / 72%);
+  border-radius: 0.65rem;
+  background: rgb(15 23 42 / 62%);
+}
+
+.sdr-metadata p {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+  margin: 0;
+  color: #e2e8f0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.sdr-metadata p > span:first-child {
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.sdr-metadata strong {
+  font-weight: 600;
+}
+
+.spectrogram-metadata .info-tooltip,
+.sdr-metadata .info-tooltip {
+  margin-left: 0.2rem;
+  color: var(--cyan);
+}
+
+.sdr-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.75rem;
+  margin-bottom: 1rem;
+  padding: 0.7rem 0.75rem;
+  border: 1px solid rgb(71 85 105 / 72%);
+  border-radius: 0.65rem;
+  background: rgb(15 23 42 / 62%);
+}
+
+.sdr-control {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  color: #cbd5e1;
+  font-size: 0.76rem;
+}
+
+.sdr-control select {
+  min-height: 2rem;
+  max-width: 9rem;
+  padding: 0.3rem 1.7rem 0.3rem 0.55rem;
+  border: 1px solid #475569;
+  border-radius: 0.45rem;
+  background: #0f172a;
+  color: #f1f5f9;
+  font: inherit;
+}
+
+.sdr-control select:focus-visible,
+.sdr-control-button:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.sdr-control input[type="range"] {
+  width: 6rem;
+  margin: 0;
+  accent-color: var(--cyan);
+}
+
+.sdr-trigger-level-control > span:last-child,
+.sdr-waterfall-speed-control > span:last-child {
+  color: #a5f3fc;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.sdr-control-button {
+  min-height: 2rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid #3b5068;
+  border-radius: 0.45rem;
+  background: #172338;
+  color: #cbd5e1;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sdr-control-button:hover:not(:disabled) {
+  border-color: rgb(34 211 238 / 65%);
+  background: #1b3045;
+  color: #e0faff;
+}
+
+.sdr-controls button:disabled,
+.sdr-controls input:disabled,
+.sdr-controls select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.trigger-badge {
+  display: inline-flex;
+  min-height: 1.8rem;
+  align-items: center;
+  padding: 0.25rem 0.55rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.trigger-off {
+  border-color: rgb(100 116 139 / 40%);
+  background: rgb(100 116 139 / 16%);
+  color: #cbd5e1;
+}
+
+.trigger-auto {
+  border-color: rgb(34 211 238 / 40%);
+  background: rgb(8 145 178 / 18%);
+  color: #a5f3fc;
+}
+
+.trigger-wait {
+  border-color: rgb(251 191 36 / 40%);
+  background: rgb(180 83 9 / 18%);
+  color: #fde68a;
+}
+
+.trigger-fired {
+  border-color: rgb(52 211 153 / 42%);
+  background: rgb(5 150 105 / 18%);
+  color: #bbf7d0;
+}
+
+.trigger-paused {
+  border-color: rgb(248 113 113 / 38%);
+  background: rgb(127 29 29 / 18%);
+  color: #fecaca;
+}
+
+#sdrCanvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #334155;
+  border-radius: 0.75rem;
+  background: #060911;
+}
+
+.didactic-note {
+  margin-top: 14px;
+  border: 1px solid rgb(34 211 238 / 22%);
+  border-radius: 0.75rem;
+  background: rgb(15 23 42 / 72%);
+  color: #cbd5e1;
+}
+
+.didactic-note summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  color: #e2e8f0;
+  cursor: pointer;
+  font-size: 0.88rem;
+  font-weight: 650;
+  line-height: 1.4;
+  list-style: none;
+}
+
+.didactic-note summary::-webkit-details-marker {
+  display: none;
+}
+
+.didactic-note summary::before {
+  color: var(--cyan);
+  content: "▶";
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  transition: transform 160ms ease;
+}
+
+.didactic-note[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.didactic-note summary:hover {
+  background: rgb(34 211 238 / 7%);
+  color: #f8fafc;
+}
+
+.didactic-note summary:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+
+.note-content {
+  padding: 0 0.9rem 0.9rem;
+  color: #cbd5e1;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.note-content p {
+  margin: 0;
+}
+
+.note-content ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.note-content li + li {
+  margin-top: 0.45rem;
+}
+
+.note-content strong {
+  color: #f1f5f9;
+}
+
+@media (max-width: 1100px) {
+  .spectrogram-controls {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr) auto;
+  }
+
+  .spectrogram-speed-control,
+  .spectrogram-actions {
+    grid-row: 2;
+  }
+}
+
 @media (max-width: 900px) {
   .simulator-container {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spectrogram-controls {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr) auto;
+  }
+
+  .spectrogram-control:nth-child(4),
+  .spectrogram-actions {
+    grid-row: auto;
   }
 }
 
@@ -463,6 +980,57 @@ input[type="range"]:focus-visible {
 
   .results-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spectrogram-controls,
+  .spectrogram-metadata,
+  .sdr-metadata {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .spectrogram-header {
+    flex-wrap: wrap;
+  }
+
+  .spectrogram-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .sdr-header {
+    flex-wrap: wrap;
+  }
+
+  .sdr-header .info-tooltip .tooltip-text {
+    left: 0;
+    transform: translateY(4px);
+  }
+
+  .sdr-header .info-tooltip .tooltip-text::after {
+    left: 6px;
+    transform: rotate(45deg);
+  }
+
+  .sdr-header .info-tooltip:hover .tooltip-text,
+  .sdr-header .info-tooltip:focus .tooltip-text {
+    transform: translateY(0);
+  }
+
+  .spectrogram-symbol-tooltip .tooltip-text {
+    right: 0;
+    left: auto;
+    transform: translateY(4px);
+  }
+
+  .spectrogram-symbol-tooltip .tooltip-text::after {
+    right: 4px;
+    left: auto;
+    transform: rotate(45deg);
+  }
+
+  .spectrogram-symbol-tooltip:hover .tooltip-text,
+  .spectrogram-symbol-tooltip:focus .tooltip-text {
+    transform: translateY(0);
   }
 
   .result-card {

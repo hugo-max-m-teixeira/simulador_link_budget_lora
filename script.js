@@ -22,20 +22,86 @@ const linkMarginOutput = getElement('linkMarginOutput');
 const linkStatus = getElement('linkStatus');
 const canvas = getElement('simCanvas');
 const context = canvas.getContext('2d');
+const sfSelect = getElement('sfSelect');
+const symbolsInput = getElement('symbolsInput');
+const randomSymbolsButton = getElement('randomSymbolsBtn');
+const randomCountInput = getElement('randomCountInput');
+const loopToggle = getElement('loopToggle');
+const speedRange = getElement('speedRange');
+const speedValue = getElement('speedValue');
+const playPauseButton = getElement('playPauseBtn');
+const resetSpectrogramButton = getElement('resetSpecBtn');
+const symbolRangeOutput = getElement('symbolRangeOutput');
+const symbolDurationOutput = getElement('symbolDurationOutput');
+const currentSymbolOutput = getElement('currentSymbolOutput');
+const spectrogramCanvas = getElement('spectrogramCanvas');
+const spectrogramContext = spectrogramCanvas.getContext('2d');
+const sdrCanvas = getElement('sdrCanvas');
+const sdrContext = sdrCanvas.getContext('2d');
+const sdrRssiOutput = getElement('sdrRssiVal');
+const sdrSnrOutput = getElement('sdrSnrVal');
+const sdrTriggerMode = getElement('sdrTriggerMode');
+const sdrTriggerLevel = getElement('sdrTriggerLevel');
+const sdrTriggerLevelValue = getElement('sdrTriggerLevelVal');
+const sdrRearmButton = getElement('sdrRearmBtn');
+const waterfallSpeedRange = getElement('waterfallSpeedRange');
+const waterfallSpeedValue = getElement('waterfallSpeedVal');
+const sdrPauseButton = getElement('sdrPauseBtn');
+const sdrTriggerStatus = getElement('sdrTriggerStatus');
 
 if (!context) {
   throw new Error('Não foi possível inicializar o contexto 2D do canvas.');
+}
+if (!spectrogramContext) {
+  throw new Error('Não foi possível inicializar o contexto 2D do espectrograma.');
+}
+if (!sdrContext) {
+  throw new Error('Não foi possível inicializar o contexto 2D do SDR.');
 }
 
 const statusClasses = ['status-good', 'status-weak', 'status-lost'];
 const state = {
   linkMargin: 0,
   status: 'lost',
+  eirp: 0,
   gTx: 0,
   gRx: 0,
   lPath: 0,
+  thRx: -120,
   animationStart: performance.now()
 };
+const spectrogramState = {
+  spreadingFactor: Number(sfSelect.value),
+  symbolCount: Math.pow(2, Number(sfSelect.value)),
+  symbolDurationMs: Math.pow(2, Number(sfSelect.value)) / 125,
+  symbols: [],
+  speed: Number(speedRange.value),
+  progress: 0,
+  playing: false,
+  lastFrameTimestamp: null
+};
+// Desacelera o tempo visual para manter cada chirp perceptível na animação.
+const SPECTROGRAM_SYMBOL_PLAYBACK_MS = 850;
+const SDR_NOISE_FLOOR_DBM = -117;
+const SDR_BIN_COUNT = 256;
+const SDR_WATERFALL_PALETTE = [
+  { level: -130, color: [5, 13, 31] },
+  { level: -117, color: [17, 55, 104] },
+  { level: -105, color: [18, 180, 203] },
+  { level: -90, color: [52, 211, 153] },
+  { level: -72, color: [250, 204, 21] },
+  { level: -50, color: [248, 75, 58] }
+];
+const sdrState = {
+  buffers: [document.createElement('canvas'), document.createElement('canvas')],
+  currentBufferIndex: 0,
+  canvasSize: null,
+  lastBins: null
+};
+let sdrPaused = false;
+let singleArmed = false;
+let singleCaptureFrames = 0;
+let waterfallScrollAcc = 0;
 
 const presets = {
   urban: { pTx: 14, gTx: 2, lPath: 105, gRx: 2, thRx: -123 },
@@ -129,10 +195,13 @@ function updateResults() {
   linkBudgetOutput.textContent = linkBudget.toFixed(1);
   linkMarginOutput.textContent = linkMargin.toFixed(1);
 
+  state.eirp = eirp;
   state.linkMargin = linkMargin;
   state.gTx = values.gTx;
   state.gRx = values.gRx;
   state.lPath = values.lPath;
+  state.thRx = values.thRx;
+  updateSdrMetadata();
 
   if (linkMargin >= 10) {
     state.status = 'good';
@@ -153,6 +222,7 @@ function updateResults() {
 }
 
 let canvasSize = null;
+let spectrogramCanvasSize = null;
 
 function resizeCanvas() {
   const width = canvas.clientWidth;
@@ -181,6 +251,274 @@ function resizeCanvas() {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+// Converte a lista digitada em símbolos inteiros válidos para o SF atual.
+function parseSymbols(text, maxSymbol) {
+  const parsedSymbols = String(text)
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '')
+    .map(Number)
+    .filter(Number.isFinite)
+    .map((value) => clamp(Math.trunc(value), 0, maxSymbol));
+
+  return parsedSymbols.length > 0 ? parsedSymbols : [0];
+}
+
+// Calcula a posição atual da sequência e a fração do símbolo em andamento.
+function getSpectrogramPosition() {
+  const symbolCount = spectrogramState.symbols.length;
+  const index = Math.min(Math.floor(spectrogramState.progress), symbolCount - 1);
+  const progress = spectrogramState.progress >= symbolCount
+    ? 1
+    : clamp(spectrogramState.progress - index, 0, 1);
+
+  return { index, progress, symbol: spectrogramState.symbols[index] };
+}
+
+// Formata a frequência inicial do símbolo em kHz no padrão pt-BR.
+function formatSymbolFrequency(symbol) {
+  const normalizedFrequency = ((symbol / spectrogramState.symbolCount) % 1) - 0.5;
+  const frequencyKHz = normalizedFrequency * 125;
+  return `${frequencyKHz.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1
+  })} kHz`;
+}
+
+// Atualiza a faixa, a duração do símbolo e os dados do símbolo atual.
+function updateSpectrogramMetadata() {
+  const { symbol } = getSpectrogramPosition();
+  const duration = spectrogramState.symbolDurationMs.toLocaleString('pt-BR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
+  const rangeText = `0 a ${spectrogramState.symbolCount - 1} (M = ${spectrogramState.symbolCount})`;
+  const durationText = `${duration} ms`;
+  const currentSymbolText = `Símbolo: ${symbol} | f0: ${formatSymbolFrequency(symbol)}`;
+
+  if (symbolRangeOutput.textContent !== rangeText) {
+    symbolRangeOutput.textContent = rangeText;
+  }
+  if (symbolDurationOutput.textContent !== durationText) {
+    symbolDurationOutput.textContent = durationText;
+  }
+  if (currentSymbolOutput.textContent !== currentSymbolText) {
+    currentSymbolOutput.textContent = currentSymbolText;
+  }
+}
+
+// Reinicia a reprodução ao trocar a sequência de símbolos.
+function setSpectrogramSymbols(text, normalizeInput) {
+  spectrogramState.symbols = parseSymbols(text, spectrogramState.symbolCount - 1);
+  if (normalizeInput) {
+    symbolsInput.value = spectrogramState.symbols.join(', ');
+  }
+
+  spectrogramState.progress = 0;
+  spectrogramState.playing = false;
+  spectrogramState.lastFrameTimestamp = null;
+  playPauseButton.textContent = 'Transmitir';
+  updateSpectrogramMetadata();
+}
+
+// Atualiza M, Tsym e normaliza os símbolos quando o SF muda.
+function updateSpectrogramParameters() {
+  spectrogramState.spreadingFactor = Number(sfSelect.value);
+  spectrogramState.symbolCount = Math.pow(2, spectrogramState.spreadingFactor);
+  spectrogramState.symbolDurationMs = spectrogramState.symbolCount / 125;
+  setSpectrogramSymbols(symbolsInput.value, true);
+}
+
+// Gera a quantidade solicitada de símbolos válidos distribuídos pelo alfabeto.
+function generateRandomSymbols() {
+  const parsedCount = Number(randomCountInput.value);
+  const count = clamp(
+    Number.isFinite(parsedCount) ? Math.trunc(parsedCount) : 1,
+    1,
+    32
+  );
+  randomCountInput.value = String(count);
+  const symbols = Array.from({ length: count }, (_, index) => {
+    const min = Math.floor(index * spectrogramState.symbolCount / count);
+    const max = Math.floor((index + 1) * spectrogramState.symbolCount / count) - 1;
+    return min + Math.floor(Math.random() * (max - min + 1));
+  });
+
+  setSpectrogramSymbols(symbols.join(', '), true);
+}
+
+// Ajusta a resolução interna do canvas à dimensão CSS e ao pixel ratio.
+function resizeSpectrogramCanvas() {
+  const width = spectrogramCanvas.clientWidth;
+  const height = spectrogramCanvas.clientHeight;
+  if (width === 0 || height === 0) {
+    spectrogramCanvasSize = null;
+    return;
+  }
+
+  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(width * pixelRatio);
+  const pixelHeight = Math.round(height * pixelRatio);
+  if (spectrogramCanvas.width !== pixelWidth || spectrogramCanvas.height !== pixelHeight) {
+    spectrogramCanvas.width = pixelWidth;
+    spectrogramCanvas.height = pixelHeight;
+  }
+
+  spectrogramCanvasSize = {
+    width,
+    height,
+    scaleX: pixelWidth / width,
+    scaleY: pixelHeight / height
+  };
+}
+
+// Ajusta a resolução do SDR e reinicia a cascata quando o canvas muda de tamanho.
+function resizeSdrCanvas() {
+  const width = sdrCanvas.clientWidth;
+  const height = sdrCanvas.clientHeight;
+  if (width === 0 || height === 0) {
+    sdrState.canvasSize = null;
+    return;
+  }
+
+  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(width * pixelRatio);
+  const pixelHeight = Math.round(height * pixelRatio);
+  const buffersChanged = sdrState.buffers.some(
+    (buffer) => buffer.width !== pixelWidth || buffer.height !== pixelHeight
+  );
+
+  if (sdrCanvas.width !== pixelWidth || sdrCanvas.height !== pixelHeight) {
+    sdrCanvas.width = pixelWidth;
+    sdrCanvas.height = pixelHeight;
+  }
+  if (buffersChanged) {
+    sdrState.buffers.forEach((buffer) => {
+      buffer.width = pixelWidth;
+      buffer.height = pixelHeight;
+    });
+    sdrState.currentBufferIndex = 0;
+    sdrState.lastBins = null;
+    waterfallScrollAcc = 0;
+  }
+
+  sdrState.canvasSize = {
+    width,
+    height,
+    pixelWidth,
+    pixelHeight,
+    scaleX: pixelWidth / width,
+    scaleY: pixelHeight / height
+  };
+}
+
+// Atualiza os valores exibidos e habilita controles conforme o modo de trigger.
+function updateSdrControlValues() {
+  sdrTriggerLevelValue.textContent = `${Number(sdrTriggerLevel.value).toFixed(0)} dBm`;
+  waterfallSpeedValue.textContent = `${Number(waterfallSpeedRange.value).toFixed(1)}x`;
+  sdrTriggerLevel.disabled = sdrTriggerMode.value === 'off';
+  sdrRearmButton.disabled = sdrTriggerMode.value !== 'single';
+}
+
+// Atualiza o texto e a classe visual do indicador de trigger.
+function setSdrTriggerStatus(label, className) {
+  sdrTriggerStatus.textContent = label;
+  sdrTriggerStatus.className = `trigger-badge ${className}`;
+}
+
+// Arma uma captura Single e garante que o SDR esteja retomado.
+function armSingleCapture() {
+  singleArmed = true;
+  singleCaptureFrames = 0;
+  sdrPaused = false;
+  sdrPauseButton.textContent = 'Pausar SDR';
+  setSdrTriggerStatus('AGUARDANDO', 'trigger-wait');
+}
+
+// Registra os eventos dos controles de trigger, velocidade e pausa do SDR.
+function initializeSdrControls() {
+  sdrTriggerMode.addEventListener('change', () => {
+    if (sdrTriggerMode.value === 'single') {
+      armSingleCapture();
+    } else {
+      singleArmed = false;
+      singleCaptureFrames = 0;
+    }
+
+    updateSdrControlValues();
+    if (sdrPaused) {
+      setSdrTriggerStatus('PAUSADO', 'trigger-paused');
+    } else if (sdrTriggerMode.value === 'off') {
+      setSdrTriggerStatus('SEM TRIGGER', 'trigger-off');
+    } else if (sdrTriggerMode.value === 'auto') {
+      setSdrTriggerStatus('AUTO', 'trigger-auto');
+    } else if (sdrTriggerMode.value === 'normal') {
+      setSdrTriggerStatus('AGUARDANDO', 'trigger-wait');
+    }
+  });
+
+  sdrTriggerLevel.addEventListener('input', updateSdrControlValues);
+  waterfallSpeedRange.addEventListener('input', updateSdrControlValues);
+  sdrRearmButton.addEventListener('click', () => {
+    if (sdrTriggerMode.value === 'single') {
+      armSingleCapture();
+    }
+  });
+  sdrPauseButton.addEventListener('click', () => {
+    sdrPaused = !sdrPaused;
+    sdrPauseButton.textContent = sdrPaused ? 'Retomar SDR' : 'Pausar SDR';
+    if (sdrPaused) {
+      setSdrTriggerStatus('PAUSADO', 'trigger-paused');
+    }
+  });
+
+  updateSdrControlValues();
+  setSdrTriggerStatus('SEM TRIGGER', 'trigger-off');
+}
+
+// Conecta os controles da seção ao estado de transmissão.
+function initializeSpectrogram() {
+  sfSelect.addEventListener('change', updateSpectrogramParameters);
+  symbolsInput.addEventListener('input', () => {
+    setSpectrogramSymbols(symbolsInput.value, false);
+  });
+  symbolsInput.addEventListener('change', () => {
+    setSpectrogramSymbols(symbolsInput.value, true);
+  });
+  randomSymbolsButton.addEventListener('click', generateRandomSymbols);
+  speedRange.addEventListener('input', () => {
+    spectrogramState.speed = Number(speedRange.value);
+    speedValue.textContent = `${spectrogramState.speed.toFixed(1)}x`;
+  });
+  playPauseButton.addEventListener('click', () => {
+    if (spectrogramState.playing) {
+      spectrogramState.playing = false;
+      spectrogramState.lastFrameTimestamp = null;
+      playPauseButton.textContent = 'Continuar';
+      return;
+    }
+
+    if (spectrogramState.progress >= spectrogramState.symbols.length) {
+      spectrogramState.progress = 0;
+    }
+    spectrogramState.playing = true;
+    spectrogramState.lastFrameTimestamp = null;
+    playPauseButton.textContent = 'Pausar';
+  });
+  resetSpectrogramButton.addEventListener('click', () => {
+    spectrogramState.progress = 0;
+    spectrogramState.playing = false;
+    spectrogramState.lastFrameTimestamp = null;
+    playPauseButton.textContent = 'Transmitir';
+    updateSpectrogramMetadata();
+  });
+
+  spectrogramState.speed = Number(speedRange.value);
+  speedValue.textContent = `${spectrogramState.speed.toFixed(1)}x`;
+  updateSpectrogramParameters();
+  resizeSpectrogramCanvas();
 }
 
 function roundedRect(ctx, x, y, width, height, radius) {
@@ -586,6 +924,698 @@ function drawCanvasLegend(width, scale) {
   context.restore();
 }
 
+// Desenha pontos de ruído cuja intensidade acompanha a margem do enlace.
+function drawSpectrogramNoise(ctx, plot) {
+  const noiseLevel = clamp((12 - state.linkMargin) / 36, 0, 1);
+  const pointCount = 16 + Math.round(noiseLevel * 135);
+
+  ctx.save();
+  for (let index = 0; index < pointCount; index += 1) {
+    ctx.globalAlpha = 0.025 + noiseLevel * 0.17 * (0.6 + Math.random() * 0.4);
+    ctx.fillStyle = '#cbd5e1';
+    const x = plot.x + Math.random() * plot.width;
+    const y = plot.y + Math.random() * plot.height;
+    const size = 0.7 + Math.random() * 1.2;
+    ctx.fillRect(x, y, size, size);
+  }
+  ctx.restore();
+}
+
+// Desenha os eixos de frequência, a grade e os limites das colunas de símbolos.
+function drawSpectrogramAxes(ctx, plot, symbols) {
+  const axisFont = Math.max(8, Math.min(11, plot.width / 80));
+  const frequencyTicks = 4;
+
+  ctx.save();
+  ctx.font = `500 ${axisFont}px "Segoe UI", sans-serif`;
+  ctx.textBaseline = 'middle';
+
+  for (let index = 0; index <= frequencyTicks; index += 1) {
+    const y = plot.y + (plot.height * index) / frequencyTicks;
+    const frequency = 62.5 - 31.25 * index;
+    const frequencyLabel = frequency > 0
+      ? `+${frequency.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}`
+      : frequency.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+
+    ctx.beginPath();
+    ctx.setLineDash(index === frequencyTicks / 2 ? [] : [3, 5]);
+    ctx.strokeStyle = index === frequencyTicks / 2
+      ? 'rgba(125, 211, 252, 0.3)'
+      : 'rgba(148, 163, 184, 0.12)';
+    ctx.lineWidth = 1;
+    ctx.moveTo(plot.x, y);
+    ctx.lineTo(plot.x + plot.width, y);
+    ctx.stroke();
+
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(frequencyLabel, plot.x - 7, y);
+  }
+
+  const columnWidth = plot.width / symbols.length;
+  for (let index = 0; index <= symbols.length; index += 1) {
+    const x = plot.x + columnWidth * index;
+    ctx.beginPath();
+    ctx.setLineDash([3, 5]);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.moveTo(x, plot.y);
+    ctx.lineTo(x, plot.y + plot.height);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = '#cbd5e1';
+  symbols.forEach((symbol, index) => {
+    const centerX = plot.x + columnWidth * (index + 0.5);
+    ctx.fillText(String(symbol), centerX, plot.y - 6);
+  });
+
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.48)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(plot.x, plot.y);
+  ctx.lineTo(plot.x, plot.y + plot.height);
+  ctx.lineTo(plot.x + plot.width, plot.y + plot.height);
+  ctx.stroke();
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.save();
+  ctx.translate(12, plot.y + plot.height / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Frequência (kHz)', 0, 0);
+  ctx.restore();
+  ctx.fillText('Tempo →', plot.x + plot.width / 2, plot.y + plot.height + 18);
+  ctx.restore();
+}
+
+// Desenha o chirp amostrado e inicia um novo traço quando ocorre o wrap-around.
+function drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, progress, color, opacity, glow) {
+  const sampleCount = Math.max(12, Math.min(256, Math.ceil(columnWidth * 1.5)));
+  const lastStep = Math.floor(clamp(progress, 0, 1) * sampleCount);
+  let previousFrequency = null;
+  let penDown = false;
+
+  ctx.save();
+  ctx.beginPath();
+  for (let step = 0; step <= lastStep; step += 1) {
+    let normalizedTime = Math.min(step / sampleCount, 1 - 1 / sampleCount);
+    if (step === lastStep && progress < 1) {
+      normalizedTime = progress;
+    }
+
+    const frequencyNorm = ((symbol / spectrogramState.symbolCount + normalizedTime) % 1) - 0.5;
+    const x = columnX + normalizedTime * columnWidth;
+    const y = plot.y + (0.5 - frequencyNorm) * plot.height;
+    if (previousFrequency !== null && Math.abs(frequencyNorm - previousFrequency) > 0.5) {
+      penDown = false;
+    }
+
+    if (penDown) {
+      ctx.lineTo(x, y);
+    } else {
+      ctx.moveTo(x, y);
+      penDown = true;
+    }
+    previousFrequency = frequencyNorm;
+  }
+
+  ctx.globalAlpha = opacity;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = glow ? 2 : 1.25;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = color;
+  ctx.shadowBlur = glow ? 7 : 0;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Desenha os chirps de todas as colunas e destaca o trecho já transmitido.
+function drawSpectrogramSymbols(ctx, plot) {
+  const symbols = spectrogramState.symbols;
+  const columnWidth = plot.width / symbols.length;
+  const position = getSpectrogramPosition();
+
+  symbols.forEach((symbol, index) => {
+    const columnX = plot.x + index * columnWidth;
+    if (index === position.index) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.045)';
+      ctx.fillRect(columnX, plot.y, columnWidth, plot.height);
+    }
+
+    drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, 1, '#22d3ee', 0.17, false);
+
+    const visibleProgress = index < position.index
+      ? 1
+      : index === position.index
+        ? position.progress
+        : 0;
+    if (visibleProgress > 0) {
+      const traceColor = index === position.index ? '#facc15' : '#22d3ee';
+      const traceOpacity = index === position.index ? 0.98 : 0.72;
+      drawChirpTrace(
+        ctx,
+        symbol,
+        columnX,
+        plot,
+        columnWidth,
+        visibleProgress,
+        traceColor,
+        traceOpacity,
+        true
+      );
+    }
+
+    const initialFrequency = ((symbol / spectrogramState.symbolCount) % 1) - 0.5;
+    const initialY = plot.y + (0.5 - initialFrequency) * plot.height;
+    ctx.save();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 4;
+    ctx.beginPath();
+    ctx.arc(columnX + 2.5, initialY, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+
+  const cursorX = plot.x + (position.index + position.progress) * columnWidth;
+  ctx.save();
+  ctx.globalAlpha = 0.8;
+  ctx.strokeStyle = '#f8fafc';
+  ctx.lineWidth = 1;
+  ctx.shadowColor = '#67e8f9';
+  ctx.shadowBlur = 5;
+  ctx.beginPath();
+  ctx.moveTo(cursorX, plot.y);
+  ctx.lineTo(cursorX, plot.y + plot.height);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Renderiza o espectrograma continuamente e avança a transmissão quando ativa.
+function drawSpectrogramFrame(timestamp) {
+  if (spectrogramCanvasSize) {
+    const { width, height, scaleX, scaleY } = spectrogramCanvasSize;
+    if (spectrogramState.playing) {
+      if (spectrogramState.lastFrameTimestamp !== null) {
+        const elapsed = Math.min(100, Math.max(0, timestamp - spectrogramState.lastFrameTimestamp));
+        spectrogramState.progress += elapsed * spectrogramState.speed / SPECTROGRAM_SYMBOL_PLAYBACK_MS;
+      }
+      spectrogramState.lastFrameTimestamp = timestamp;
+
+      if (spectrogramState.progress >= spectrogramState.symbols.length) {
+        if (loopToggle.checked) {
+          spectrogramState.progress %= spectrogramState.symbols.length;
+        } else {
+          spectrogramState.progress = spectrogramState.symbols.length;
+          spectrogramState.playing = false;
+          spectrogramState.lastFrameTimestamp = null;
+          playPauseButton.textContent = 'Transmitir';
+        }
+      }
+    }
+
+    spectrogramContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    spectrogramContext.clearRect(0, 0, width, height);
+    spectrogramContext.fillStyle = '#090d16';
+    spectrogramContext.fillRect(0, 0, width, height);
+
+    const plot = {
+      x: 54,
+      y: 38,
+      width: Math.max(1, width - 70),
+      height: Math.max(1, height - 72)
+    };
+    drawSpectrogramNoise(spectrogramContext, plot);
+    drawSpectrogramAxes(spectrogramContext, plot, spectrogramState.symbols);
+    drawSpectrogramSymbols(spectrogramContext, plot);
+    updateSpectrogramMetadata();
+  }
+
+  drawSdrFrame();
+  window.requestAnimationFrame(drawSpectrogramFrame);
+}
+
+// Calcula o RSSI recebido e a SNR estimada usando o piso de ruído fixo.
+function getSdrMetrics() {
+  const rssi = state.eirp - state.lPath + state.gRx;
+  return {
+    rssi,
+    snr: rssi - SDR_NOISE_FLOOR_DBM
+  };
+}
+
+// Atualiza os valores de recepção mostrados na seção SDR.
+function updateSdrMetadata() {
+  const { rssi, snr } = getSdrMetrics();
+  const rssiText = rssi.toFixed(1);
+  const snrText = snr.toFixed(1);
+  if (sdrRssiOutput.textContent !== rssiText) {
+    sdrRssiOutput.textContent = rssiText;
+  }
+  if (sdrSnrOutput.textContent !== snrText) {
+    sdrSnrOutput.textContent = snrText;
+  }
+}
+
+// Gera uma amostra gaussiana padrão pelo método Box-Muller.
+function randomGaussian() {
+  const first = Math.max(Number.EPSILON, Math.random());
+  const second = Math.random();
+  return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * second);
+}
+
+// Calcula a frequência instantânea do chirp atualmente transmitido.
+function getCurrentChirpFrequencyKHz() {
+  if (!spectrogramState.playing) {
+    return null;
+  }
+
+  const { symbol, progress } = getSpectrogramPosition();
+  const frequencyNorm = ((symbol / spectrogramState.symbolCount + progress) % 1) - 0.5;
+  return frequencyNorm * 125;
+}
+
+// Gera bins de potência com ruído AWGN e o pico do chirp ativo, se houver.
+function computeSdrBins(numBins) {
+  const bins = new Array(numBins);
+  const { rssi } = getSdrMetrics();
+  const frequencyKHz = getCurrentChirpFrequencyKHz();
+  const binWidthKHz = 250 / numBins;
+  const peakBin = frequencyKHz === null
+    ? null
+    : (frequencyKHz + 125) / binWidthKHz - 0.5;
+  const peakSigmaBins = 1.1;
+
+  for (let index = 0; index < numBins; index += 1) {
+    const noiseDbm = SDR_NOISE_FLOOR_DBM + clamp(randomGaussian() * 2, -5, 5);
+    const noiseMilliwatts = Math.pow(10, noiseDbm / 10);
+    if (peakBin === null) {
+      bins[index] = noiseDbm;
+      continue;
+    }
+
+    const distanceInBins = index - peakBin;
+    const signalDbm = rssi - 2.1715 * Math.pow(distanceInBins / peakSigmaBins, 2);
+    const signalMilliwatts = Math.pow(10, signalDbm / 10);
+    bins[index] = 10 * Math.log10(noiseMilliwatts + signalMilliwatts);
+  }
+
+  return bins;
+}
+
+// Define a área da FFT e a região rolante do waterfall no canvas.
+function getSdrLayout(width, height) {
+  const splitY = Math.round(height * 0.45);
+  const plotX = 52;
+  const plotY = 18;
+  const plotWidth = Math.max(1, width - plotX - 14);
+  const plotBottom = Math.max(plotY + 1, splitY - 20);
+
+  return {
+    splitY,
+    plotX,
+    plotY,
+    plotWidth,
+    plotHeight: plotBottom - plotY,
+    waterfallY: splitY,
+    waterfallHeight: Math.max(1, height - splitY)
+  };
+}
+
+// Mapeia a potência recebida para uma paleta de cores do waterfall.
+function getWaterfallColor(powerDbm) {
+  const boundedPower = clamp(
+    powerDbm,
+    SDR_WATERFALL_PALETTE[0].level,
+    SDR_WATERFALL_PALETTE[SDR_WATERFALL_PALETTE.length - 1].level
+  );
+  let lower = SDR_WATERFALL_PALETTE[0];
+  let upper = SDR_WATERFALL_PALETTE[SDR_WATERFALL_PALETTE.length - 1];
+
+  for (let index = 1; index < SDR_WATERFALL_PALETTE.length; index += 1) {
+    if (boundedPower <= SDR_WATERFALL_PALETTE[index].level) {
+      lower = SDR_WATERFALL_PALETTE[index - 1];
+      upper = SDR_WATERFALL_PALETTE[index];
+      break;
+    }
+  }
+
+  const ratio = (boundedPower - lower.level) / (upper.level - lower.level);
+  const color = lower.color.map((channel, index) => (
+    Math.round(channel + (upper.color[index] - channel) * ratio)
+  ));
+  return `rgb(${color.join(', ')})`;
+}
+
+// Avalia o pico da banda LoRa e decide se a captura deve avançar.
+function evaluateSdrTrigger(bins, triggerMode, triggerLevel) {
+  const binWidthKHz = 250 / bins.length;
+  let peakDb = -Infinity;
+  bins.forEach((power, index) => {
+    const frequencyKHz = -125 + (index + 0.5) * binWidthKHz;
+    if (frequencyKHz >= -62.5 && frequencyKHz <= 62.5) {
+      peakDb = Math.max(peakDb, power);
+    }
+  });
+
+  if (triggerMode === 'off') {
+    setSdrTriggerStatus('SEM TRIGGER', 'trigger-off');
+    return true;
+  }
+  if (triggerMode === 'auto') {
+    setSdrTriggerStatus('AUTO', 'trigger-auto');
+    return true;
+  }
+  if (triggerMode === 'normal') {
+    const triggered = peakDb >= triggerLevel;
+    setSdrTriggerStatus(
+      triggered ? 'DISPARADO' : 'AGUARDANDO',
+      triggered ? 'trigger-fired' : 'trigger-wait'
+    );
+    return triggered;
+  }
+  if (triggerMode === 'single') {
+    if (singleCaptureFrames > 0) {
+      singleCaptureFrames -= 1;
+      setSdrTriggerStatus('DISPARADO', 'trigger-fired');
+      return true;
+    }
+    if (singleArmed && peakDb >= triggerLevel) {
+      singleArmed = false;
+      singleCaptureFrames = 39;
+      setSdrTriggerStatus('DISPARADO', 'trigger-fired');
+      return true;
+    }
+    if (singleArmed) {
+      setSdrTriggerStatus('AGUARDANDO', 'trigger-wait');
+      return false;
+    }
+
+    setSdrTriggerStatus('DISPARADO', 'trigger-fired');
+    return false;
+  }
+
+  throw new Error(`Modo de Trigger inválido: ${triggerMode}`);
+}
+
+// Rola o waterfall pela quantidade solicitada e pinta as novas linhas superiores.
+function drawSdrWaterfall(ctx, bins, layout, steps) {
+  const { width, height, pixelWidth, pixelHeight, scaleX, scaleY } = sdrState.canvasSize;
+  const sourceBuffer = sdrState.buffers[sdrState.currentBufferIndex];
+  if (steps > 0) {
+    const nextBufferIndex = 1 - sdrState.currentBufferIndex;
+    const nextBuffer = sdrState.buffers[nextBufferIndex];
+    const nextContext = nextBuffer.getContext('2d');
+    const shift = Math.min(steps, layout.waterfallHeight);
+
+    nextContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+    nextContext.clearRect(0, 0, width, height);
+    nextContext.save();
+    nextContext.beginPath();
+    nextContext.rect(layout.plotX, layout.waterfallY, layout.plotWidth, layout.waterfallHeight);
+    nextContext.clip();
+
+    const rowsToCopy = layout.waterfallHeight - shift;
+    if (rowsToCopy > 0) {
+      nextContext.drawImage(
+        sourceBuffer,
+        layout.plotX * scaleX,
+        layout.waterfallY * scaleY,
+        layout.plotWidth * scaleX,
+        rowsToCopy * scaleY,
+        layout.plotX,
+        layout.waterfallY + shift,
+        layout.plotWidth,
+        rowsToCopy
+      );
+    }
+
+    const binWidth = layout.plotWidth / bins.length;
+    bins.forEach((power, index) => {
+      nextContext.fillStyle = getWaterfallColor(power);
+      nextContext.fillRect(
+        layout.plotX + index * binWidth,
+        layout.waterfallY,
+        binWidth + 0.5,
+        shift
+      );
+    });
+    nextContext.restore();
+    sdrState.currentBufferIndex = nextBufferIndex;
+  }
+
+  const currentBuffer = sdrState.buffers[sdrState.currentBufferIndex];
+  ctx.drawImage(
+    currentBuffer,
+    layout.plotX * scaleX,
+    layout.waterfallY * scaleY,
+    layout.plotWidth * scaleX,
+    layout.waterfallHeight * scaleY,
+    layout.plotX,
+    layout.waterfallY,
+    layout.plotWidth,
+    layout.waterfallHeight
+  );
+}
+
+// Desenha a grade, os eixos de frequência/potência e o limiar THRx.
+function drawSdrAxes(ctx, layout, height) {
+  const powerToY = (powerDbm) => (
+    layout.plotY + ( -40 - powerDbm) / 100 * layout.plotHeight
+  );
+  const frequencyToX = (frequencyKHz) => (
+    layout.plotX + (frequencyKHz + 125) / 250 * layout.plotWidth
+  );
+  const powerTickStep = layout.plotHeight < 35
+    ? 100
+    : layout.plotHeight < 60
+      ? 50
+      : 20;
+
+  ctx.save();
+  ctx.font = '10px system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#94a3b8';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+  ctx.lineWidth = 1;
+  for (let power = -140; power <= -40; power += powerTickStep) {
+    const y = powerToY(power);
+    ctx.beginPath();
+    ctx.moveTo(layout.plotX, y);
+    ctx.lineTo(layout.plotX + layout.plotWidth, y);
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillText(String(power), layout.plotX - 7, y);
+  }
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+  for (let index = 1; index < 5; index += 1) {
+    const y = layout.waterfallY + layout.waterfallHeight * index / 5;
+    ctx.beginPath();
+    ctx.moveTo(layout.plotX, y);
+    ctx.lineTo(layout.plotX + layout.plotWidth, y);
+    ctx.stroke();
+  }
+
+  const frequencyTicks = [-125, -62.5, 0, 62.5, 125];
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = '#94a3b8';
+  frequencyTicks.forEach((frequency) => {
+    const x = frequencyToX(frequency);
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.beginPath();
+    ctx.moveTo(x, layout.plotY);
+    ctx.lineTo(x, layout.splitY);
+    ctx.stroke();
+    ctx.textAlign = frequency === -125 ? 'left' : frequency === 125 ? 'right' : 'center';
+    ctx.fillText(
+      frequency.toLocaleString('pt-BR', { maximumFractionDigits: 1 }),
+      x,
+      layout.splitY - 3
+    );
+  });
+
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = 'rgba(103, 232, 249, 0.46)';
+  [-62.5, 62.5].forEach((frequency) => {
+    const x = frequencyToX(frequency);
+    ctx.beginPath();
+    ctx.moveTo(x, layout.plotY);
+    ctx.lineTo(x, height);
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  if (state.thRx >= -140 && state.thRx <= -40) {
+    const thresholdY = powerToY(state.thRx);
+    ctx.save();
+    ctx.setLineDash([6, 4]);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.beginPath();
+    ctx.moveTo(layout.plotX, thresholdY);
+    ctx.lineTo(layout.plotX + layout.plotWidth, thresholdY);
+    ctx.stroke();
+    ctx.restore();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'bottom';
+    const thresholdLabel = `THRx ${state.thRx.toFixed(0)} dBm`;
+    const labelX = layout.plotX + layout.plotWidth - 3;
+    const labelY = thresholdY - 6;
+    const labelPaddingX = 3;
+    const labelPaddingY = 2;
+    const labelWidth = ctx.measureText(thresholdLabel).width;
+    ctx.fillStyle = 'rgba(6, 9, 17, 0.82)';
+    ctx.fillRect(
+      labelX - labelWidth - labelPaddingX,
+      labelY - 10 - labelPaddingY,
+      labelWidth + labelPaddingX * 2,
+      10 + labelPaddingY * 2
+    );
+    ctx.fillStyle = '#fde68a';
+    ctx.fillText(thresholdLabel, labelX, labelY);
+  }
+
+  if (sdrTriggerMode.value !== 'off') {
+    const triggerLevel = Number(sdrTriggerLevel.value);
+    const triggerY = powerToY(triggerLevel);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = '#f59e0b';
+    ctx.beginPath();
+    ctx.moveTo(layout.plotX, triggerY);
+    ctx.lineTo(layout.plotX + layout.plotWidth, triggerY);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#fbbf24';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`Trig: ${triggerLevel.toFixed(0)} dBm`, layout.plotX + 4, triggerY - 4);
+  }
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.beginPath();
+  ctx.moveTo(layout.plotX, layout.plotY);
+  ctx.lineTo(layout.plotX, layout.plotY + layout.plotHeight);
+  ctx.lineTo(layout.plotX + layout.plotWidth, layout.plotY + layout.plotHeight);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+  ctx.beginPath();
+  ctx.moveTo(layout.plotX, layout.splitY);
+  ctx.lineTo(layout.plotX + layout.plotWidth, layout.splitY);
+  ctx.stroke();
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'left';
+  ctx.fillText('FFT', layout.plotX, 4);
+  ctx.textAlign = 'right';
+  ctx.fillText('Frequência (kHz)', layout.plotX + layout.plotWidth, 4);
+
+  ctx.save();
+  ctx.translate(12, layout.plotY + layout.plotHeight / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('Potência (dBm)', 0, 0);
+  ctx.restore();
+  ctx.restore();
+}
+
+// Plota o traço FFT e preenche suavemente a área sob o espectro.
+function drawSdrSpectrum(ctx, bins, layout) {
+  const baseline = layout.plotY + layout.plotHeight;
+  const powerToY = (powerDbm) => (
+    layout.plotY + (-40 - clamp(powerDbm, -140, -40)) / 100 * layout.plotHeight
+  );
+  const xForBin = (index) => (
+    layout.plotX + index / Math.max(1, bins.length - 1) * layout.plotWidth
+  );
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(xForBin(0), baseline);
+  bins.forEach((power, index) => {
+    ctx.lineTo(xForBin(index), powerToY(power));
+  });
+  ctx.lineTo(xForBin(bins.length - 1), baseline);
+  ctx.closePath();
+
+  const fill = ctx.createLinearGradient(0, layout.plotY, 0, baseline);
+  fill.addColorStop(0, 'rgba(52, 211, 153, 0.30)');
+  fill.addColorStop(1, 'rgba(34, 211, 238, 0.015)');
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  ctx.beginPath();
+  bins.forEach((power, index) => {
+    const x = xForBin(index);
+    const y = powerToY(power);
+    if (index === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  });
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 1.5;
+  ctx.shadowColor = '#22d3ee';
+  ctx.shadowBlur = 4;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// Renderiza o último FFT e o waterfall atual sem avançar quando steps é zero.
+function renderSdrCanvas(bins, layout, steps) {
+  const { width, height, scaleX, scaleY } = sdrState.canvasSize;
+  sdrContext.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  sdrContext.clearRect(0, 0, width, height);
+  sdrContext.fillStyle = '#060911';
+  sdrContext.fillRect(0, 0, width, height);
+  drawSdrWaterfall(sdrContext, bins, layout, steps);
+  drawSdrAxes(sdrContext, layout, height);
+  drawSdrSpectrum(sdrContext, bins, layout);
+}
+
+// Atualiza métricas, FFT e waterfall durante o loop de animação existente.
+function drawSdrFrame() {
+  updateSdrMetadata();
+  if (!sdrState.canvasSize) {
+    return;
+  }
+
+  const { width, height } = sdrState.canvasSize;
+  const layout = getSdrLayout(width, height);
+  if (sdrPaused) {
+    setSdrTriggerStatus('PAUSADO', 'trigger-paused');
+    return;
+  }
+
+  const bins = computeSdrBins(SDR_BIN_COUNT);
+  const shouldUpdate = evaluateSdrTrigger(
+    bins,
+    sdrTriggerMode.value,
+    Number(sdrTriggerLevel.value)
+  );
+  let steps = 0;
+  if (shouldUpdate) {
+    sdrState.lastBins = bins;
+    waterfallScrollAcc += 1.5 * Number(waterfallSpeedRange.value);
+    steps = Math.floor(waterfallScrollAcc);
+    waterfallScrollAcc -= steps;
+  } else if (!sdrState.lastBins) {
+    sdrState.lastBins = bins;
+  }
+
+  renderSdrCanvas(sdrState.lastBins, layout, steps);
+}
+
 function drawFrame(timestamp) {
   if (canvasSize) {
     const { width, height, scaleX, scaleY } = canvasSize;
@@ -641,6 +1671,12 @@ function drawFrame(timestamp) {
 }
 
 window.addEventListener('resize', resizeCanvas);
+window.addEventListener('resize', resizeSpectrogramCanvas);
+window.addEventListener('resize', resizeSdrCanvas);
 resizeCanvas();
+resizeSdrCanvas();
 updateResults();
+initializeSpectrogram();
+initializeSdrControls();
 window.requestAnimationFrame(drawFrame);
+window.requestAnimationFrame(drawSpectrogramFrame);
