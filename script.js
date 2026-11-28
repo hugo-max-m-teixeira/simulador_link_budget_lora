@@ -63,6 +63,7 @@ const sdrPauseButton = getElement('sdrPauseBtn');
 const sdrTriggerStatus = getElement('sdrTriggerStatus');
 const toggleSideBySideButton = getElement('toggleSideBySideBtn');
 const rfChartsContainer = getElement('rfChartsContainer');
+const sbsResizeHandle = getElement('sbsResizeHandle');
 const fontDecreaseButton = getElement('fontDecreaseBtn');
 const fontScaleValue = getElement('fontScaleVal');
 const fontIncreaseButton = getElement('fontIncreaseBtn');
@@ -138,6 +139,8 @@ let sdrPaused = false;
 let singleArmed = false;
 let singleCaptureFrames = 0;
 let waterfallScrollAcc = 0;
+let chartsResizeAnimationFrame = null;
+let chartResizeDrag = null;
 
 const presets = {
   urban: { pTx: 14, gTx: 2, lPath: 105, gRx: 2, thRx: -123 },
@@ -473,6 +476,26 @@ function resizeSdrCanvas() {
   };
 }
 
+// Sincroniza as resoluções internas e redesenha os gráficos sem avançar as animações.
+function resizeAndRedrawCharts() {
+  const previousSdrBins = sdrState.lastBins;
+  resizeSpectrogramCanvas();
+  resizeSdrCanvas();
+  renderSpectrogramCanvas();
+
+  if (!sdrState.canvasSize) {
+    return;
+  }
+
+  const bins = previousSdrBins || sdrState.lastBins || computeSdrBins(SDR_BIN_COUNT);
+  sdrState.lastBins = bins;
+  renderSdrCanvas(
+    bins,
+    getSdrLayout(sdrState.canvasSize.width, sdrState.canvasSize.height),
+    0
+  );
+}
+
 // Atualiza os valores exibidos e habilita controles conforme o modo de trigger.
 function updateSdrControlValues() {
   sdrTriggerLevelValue.textContent = `${Number(sdrTriggerLevel.value).toFixed(0)} dBm`;
@@ -562,31 +585,104 @@ function setSideBySideMode(enabled) {
   toggleSideBySideButton.setAttribute('aria-pressed', String(enabled));
   toggleSideBySideButton.textContent = enabled ? '▤ Empilhado' : '◫ Lado a Lado';
 
-  const previousSdrBins = sdrState.lastBins;
-  resizeCanvas();
-  resizeSpectrogramCanvas();
-  resizeSdrCanvas();
-  drawFrame(performance.now(), false);
-  renderSpectrogramCanvas();
-
-  if (sdrState.canvasSize) {
-    const bins = previousSdrBins || computeSdrBins(SDR_BIN_COUNT);
-    sdrState.lastBins = bins;
-    renderSdrCanvas(
-      bins,
-      getSdrLayout(sdrState.canvasSize.width, sdrState.canvasSize.height),
-      0
-    );
+  if (!enabled) {
+    document.body.style.removeProperty('--sbs-canvas-height');
   }
+
+  resizeCanvas();
+  drawFrame(performance.now(), false);
+  resizeAndRedrawCharts();
 
   if (enabled) {
     rfChartsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
 
+function scheduleChartsResize() {
+  if (chartsResizeAnimationFrame !== null) {
+    return;
+  }
+
+  chartsResizeAnimationFrame = window.requestAnimationFrame(() => {
+    chartsResizeAnimationFrame = null;
+    resizeAndRedrawCharts();
+  });
+}
+
+function finishChartsResize(event) {
+  if (!chartResizeDrag || event.pointerId !== chartResizeDrag.pointerId) {
+    return;
+  }
+
+  chartResizeDrag = null;
+  document.body.classList.remove('is-resizing-charts');
+  if (chartsResizeAnimationFrame !== null) {
+    window.cancelAnimationFrame(chartsResizeAnimationFrame);
+    chartsResizeAnimationFrame = null;
+  }
+  resizeAndRedrawCharts();
+}
+
 function initializeSideBySideControls() {
   toggleSideBySideButton.addEventListener('click', () => {
     setSideBySideMode(!document.body.classList.contains('side-by-side-mode'));
+  });
+
+  sbsResizeHandle.addEventListener('pointerdown', (event) => {
+    if (
+      !document.body.classList.contains('side-by-side-mode')
+      || !event.isPrimary
+      || event.button !== 0
+    ) {
+      return;
+    }
+
+    const height = spectrogramCanvas.clientHeight || sdrCanvas.clientHeight;
+    if (height === 0) {
+      return;
+    }
+
+    chartResizeDrag = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight: height
+    };
+    document.body.classList.add('is-resizing-charts');
+    sbsResizeHandle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  sbsResizeHandle.addEventListener('pointermove', (event) => {
+    if (!chartResizeDrag || event.pointerId !== chartResizeDrag.pointerId) {
+      return;
+    }
+
+    const maxHeight = Math.max(240, Math.round(window.innerHeight * 0.82));
+    const height = clamp(
+      chartResizeDrag.startHeight + event.clientY - chartResizeDrag.startY,
+      240,
+      maxHeight
+    );
+    document.body.style.setProperty('--sbs-canvas-height', `${height}px`);
+    scheduleChartsResize();
+  });
+
+  sbsResizeHandle.addEventListener('pointerup', finishChartsResize);
+  sbsResizeHandle.addEventListener('pointercancel', finishChartsResize);
+  sbsResizeHandle.addEventListener('dblclick', () => {
+    if (!document.body.classList.contains('side-by-side-mode')) {
+      return;
+    }
+
+    const topOfCanvas = Math.max(
+      spectrogramCanvas.getBoundingClientRect().top,
+      sdrCanvas.getBoundingClientRect().top
+    );
+    const maxHeight = Math.max(240, Math.round(window.innerHeight * 0.82));
+    const availableHeight = window.innerHeight - topOfCanvas - 36;
+    const height = clamp(Math.round(availableHeight), 240, maxHeight);
+    document.body.style.setProperty('--sbs-canvas-height', `${height}px`);
+    resizeAndRedrawCharts();
   });
 }
 

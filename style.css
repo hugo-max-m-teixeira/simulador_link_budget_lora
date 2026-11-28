@@ -734,6 +734,10 @@ input[type="range"]:focus-visible {
   gap: 1.25rem;
 }
 
+.sbs-resize-handle {
+  display: none;
+}
+
 .spectrogram-section {
   grid-column: 1 / -1;
   min-width: 0;
@@ -1181,6 +1185,10 @@ body.side-by-side-mode .simulator-container {
   padding-inline: 1rem;
 }
 
+body.side-by-side-mode {
+  --sbs-canvas-height: 360px;
+}
+
 body.side-by-side-mode .rf-charts-container {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1191,10 +1199,38 @@ body.side-by-side-mode .rf-charts-container {
 body.side-by-side-mode .rf-charts-container > .spectrogram-section,
 body.side-by-side-mode .rf-charts-container > .sdr-section {
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   grid-column: auto;
+  height: 100%;
   min-width: 0;
   overflow: visible;
   padding: 0.85rem;
+}
+
+body.side-by-side-mode .sbs-resize-handle {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 16px;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+}
+
+.sbs-resize-pill {
+  width: 72px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(148 163 184 / 45%);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+body.side-by-side-mode .sbs-resize-handle:hover .sbs-resize-pill,
+body.is-resizing-charts .sbs-resize-pill {
+  background: var(--cyan);
+  box-shadow: 0 0 10px rgb(34 211 238 / 45%);
 }
 
 body.side-by-side-mode .spectrogram-header,
@@ -1289,7 +1325,11 @@ body.side-by-side-mode .sdr-controls {
 
 body.side-by-side-mode #spectrogramCanvas,
 body.side-by-side-mode #sdrCanvas {
-  height: clamp(180px, 30vh, 300px);
+  display: block;
+  width: 100%;
+  height: var(--sbs-canvas-height);
+  margin-top: auto;
+  margin-bottom: 0;
 }
 
 body.side-by-side-mode .didactic-note {
@@ -1382,6 +1422,20 @@ body.side-by-side-mode .didactic-note summary {
 
   body.side-by-side-mode .rf-charts-container {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.side-by-side-mode .rf-charts-container > .spectrogram-section,
+  body.side-by-side-mode .rf-charts-container > .sdr-section {
+    height: auto;
+  }
+
+  body.side-by-side-mode #spectrogramCanvas,
+  body.side-by-side-mode #sdrCanvas {
+    margin-top: 0;
+  }
+
+  body.side-by-side-mode .sbs-resize-handle {
+    display: none;
   }
 }
 
