@@ -490,7 +490,7 @@
         <div class="demod-status-row" role="group" aria-label="Estado da detecção FFT">
           <span class="demod-status-item">Símbolo Detectado <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">ŝ é o bin de maior magnitude na FFT; no modo 2× BW, a detecção considera a maior energia combinada dos dois picos correspondentes.</span></span> <strong id="demodRxSymbol">--</strong></span>
           <span class="demod-status-item">Status <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Compara ŝ com s. Erros podem ocorrer quando o ruído AWGN supera o pico do sinal, especialmente abaixo da sensibilidade do receptor.</span></span> <strong id="demodStatusBadge" class="demod-status-badge">--</strong> — Acerto/Erro</span>
-          <span class="demod-status-item">SNR/Ganho <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Mostra a SNR atual do enlace e o ganho de processamento LoRa, 10·log10(2^SF) dB, que ajuda a recuperar o símbolo mesmo com SNR negativa.</span></span> <strong id="demodSnrInfo">--</strong></span>
+          <span class="demod-status-item">SNR/Ganho <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Exibe a SNR do sinal recebido no canal (antes da FFT) e o Ganho de Processamento da FFT: Gp = 10·log10(2^SF) dB. Ao somar em fase as 2^SF amostras do símbolo em um único bin enquanto o ruído se espalha por todos os bins, a FFT eleva o pico em Gp dB (ex.: +24,1 dB em SF8), permitindo decodificar mesmo com SNR negativa.</span></span> <strong id="demodSnrInfo">--</strong></span>
         </div>
         <canvas id="demodFftCanvas" width="900" height="320" aria-label="FFT do sinal multiplicado usada para detectar o símbolo LoRa">
           Seu navegador não oferece suporte ao elemento canvas.
@@ -498,7 +498,9 @@
         <details class="didactic-note">
           <summary>Nota Didática: Ganho de Processamento da FFT</summary>
           <div class="note-content">
-            <p>A FFT concentra toda a energia espalhada nos 2^SF chips em um único bin de frequência (ganho de processamento), permitindo decodificar o símbolo mesmo com SNR negativa.</p>
+            <p><strong>Ganho de Processamento (Ganho da FFT):</strong> Gp = 10·log10(2^SF) dB. A cada aumento de 1 no Spreading Factor, M = 2^SF dobra e o ganho cresce cerca de 3 dB.</p>
+            <p><strong>Efeito físico:</strong> após o despreading, a energia do símbolo se concentra em um único bin da FFT, enquanto a energia do ruído AWGN se distribui igualmente pelos M bins.</p>
+            <p><strong>Exemplo prático:</strong> em SF8 (M = 256), Gp ≈ +24,1 dB. Um sinal com SNR de −8 dB no canal — difícil de distinguir no domínio do tempo ou no SDR — ainda pode produzir um pico cerca de 16 dB acima do piso de ruído na FFT.</p>
           </div>
         </details>
       </section>
