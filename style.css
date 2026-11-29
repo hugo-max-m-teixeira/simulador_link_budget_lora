@@ -11,6 +11,8 @@
   --surface-raised: #243248;
   --border: #334155;
   --muted: #94a3b8;
+  --text-strong: #f8fafc;
+  --text-readable: #dbeafe;
   --cyan: #22d3ee;
   --blue: #38bdf8;
 }
@@ -51,8 +53,9 @@ body {
 
 .page-header h1 {
   margin: 0;
-  color: #f8fafc;
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  color: var(--text-strong);
+  font-size: clamp(2rem, 4.5vw, 2.75rem);
+  font-weight: 800;
   letter-spacing: -0.04em;
 }
 
@@ -102,8 +105,8 @@ body {
 
 .page-header p {
   margin: 0.65rem 0 0;
-  color: var(--muted);
-  font-size: 1rem;
+  color: var(--text-readable);
+  font-size: 1.05rem;
   line-height: 1.6;
 }
 
@@ -178,14 +181,15 @@ body {
 
 .summary-metric > span:first-child {
   grid-column: 1 / -1;
-  color: var(--muted);
-  font-size: 0.72rem;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 650;
 }
 
 .summary-metric output {
-  color: #f8fafc;
-  font-size: 1.2rem;
-  font-weight: 700;
+  color: var(--text-strong);
+  font-size: 1.35rem;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
@@ -225,7 +229,8 @@ body {
 
 #link-results,
 .spectrogram-section,
-.sdr-section {
+.sdr-section,
+.demod-charts-toolbar {
   scroll-margin-top: 5.5rem;
 }
 
@@ -234,8 +239,8 @@ body {
   top: 16px;
   right: 16px;
   z-index: 900;
-  min-height: 2rem;
-  padding: 0.4rem 0.65rem;
+  min-height: 2.25rem;
+  padding: 0.45rem 0.75rem;
   border: 1px solid rgb(34 211 238 / 38%);
   border-radius: 0.55rem;
   background: #1e293b;
@@ -294,7 +299,7 @@ body {
 .appearance-drawer-header h2 {
   margin: 0;
   color: #f1f5f9;
-  font-size: 1.05rem;
+  font-size: 1.12rem;
 }
 
 .appearance-drawer-header button {
@@ -344,8 +349,8 @@ body {
 .appearance-control {
   display: grid;
   gap: 0.45rem;
-  color: #cbd5e1;
-  font-size: 0.78rem;
+  color: var(--text-readable);
+  font-size: 0.82rem;
 }
 
 .appearance-control input[type="color"] {
@@ -533,15 +538,16 @@ body {
 }
 
 .preset-button {
-  min-height: 2rem;
-  padding: 0.4rem 0.7rem;
+  min-height: 2.25rem;
+  padding: 0.48rem 0.78rem;
   border: 1px solid #3b5068;
   border-radius: 999px;
   background: #172338;
   color: #cbd5e1;
   cursor: pointer;
   font: inherit;
-  font-size: 0.76rem;
+  font-size: 0.82rem;
+  font-weight: 650;
   line-height: 1.2;
   transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
 }
@@ -576,18 +582,18 @@ body.side-by-side-mode .sbs-height-tools {
 .parameter {
   min-width: 0;
   margin: 0;
-  padding: 0.9rem 1rem 1rem;
-  border: 1px solid var(--border);
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid #43566c;
   border-radius: 0.75rem;
-  background: rgb(15 23 42 / 38%);
+  background: rgb(15 23 42 / 58%);
 }
 
 .parameter legend {
   max-width: 100%;
   padding: 0 0.35rem;
-  color: #cbd5e1;
-  font-size: 0.9rem;
-  font-weight: 650;
+  color: var(--text-strong);
+  font-size: 0.95rem;
+  font-weight: 750;
 }
 
 .parameter-label-row {
@@ -599,8 +605,8 @@ body.side-by-side-mode .sbs-height-tools {
 
 .parameter label {
   margin: 0;
-  color: var(--muted);
-  font-size: 0.8rem;
+  color: var(--text-readable);
+  font-size: 0.84rem;
 }
 
 .parameter-inputs {
@@ -612,7 +618,7 @@ body.side-by-side-mode .sbs-height-tools {
 
 input[type="number"] {
   width: 100%;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: 0.45rem 0.6rem;
   border: 1px solid #475569;
   border-radius: 0.5rem;
@@ -650,7 +656,7 @@ input[type="range"]:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid #334155;
+  border: 1px solid #52667e;
   border-radius: 0.75rem;
   background: #111c30;
 }
@@ -671,8 +677,8 @@ input[type="range"]:focus-visible {
 
 .result-card {
   min-width: 0;
-  padding: 1rem;
-  border: 1px solid var(--border);
+  padding: 1.1rem;
+  border: 1px solid #46596f;
   border-radius: 0.75rem;
   background: #172338;
 }
@@ -682,9 +688,9 @@ input[type="range"]:focus-visible {
   align-items: center;
   gap: 0.45rem;
   margin: 0 0 0.75rem;
-  color: var(--muted);
-  font-size: 0.8rem;
-  font-weight: 600;
+  color: var(--text-readable);
+  font-size: 0.86rem;
+  font-weight: 700;
 }
 
 .info-tooltip {
@@ -814,9 +820,9 @@ input[type="range"]:focus-visible {
 }
 
 .result-card output {
-  color: #f8fafc;
+  color: var(--text-strong);
   font-size: clamp(1.35rem, 2.5vw, 1.8rem);
-  font-weight: 700;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1127,7 +1133,7 @@ input[type="range"]:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid #334155;
+  border: 1px solid #52667e;
   border-radius: 0.75rem;
   background: #060911;
 }
@@ -1192,7 +1198,11 @@ input[type="range"]:focus-visible {
   grid-template-columns: minmax(120px, 0.7fr) minmax(220px, 1.5fr) auto minmax(150px, 0.9fr) auto;
   align-items: end;
   gap: 0.85rem;
-  margin-bottom: 1rem;
+  margin-bottom: 1.1rem;
+  padding: 0.75rem;
+  border: 1px solid rgb(71 85 105 / 72%);
+  border-radius: 0.65rem;
+  background: rgb(15 23 42 / 62%);
 }
 
 .spectrogram-control {
@@ -1211,8 +1221,9 @@ input[type="range"]:focus-visible {
 
 .spectrogram-control label,
 .spectrogram-control-label {
-  color: var(--muted);
-  font-size: 0.8rem;
+  color: var(--text-readable);
+  font-size: 0.84rem;
+  font-weight: 650;
   line-height: 1.35;
 }
 
@@ -1384,7 +1395,7 @@ input[type="range"]:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid #334155;
+  border: 1px solid #52667e;
   border-radius: 0.75rem;
   background: #090d16;
 }
@@ -1457,7 +1468,7 @@ input[type="range"]:focus-visible {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem 0.75rem;
+  gap: 0.7rem 0.85rem;
   margin-bottom: 1rem;
   padding: 0.7rem 0.75rem;
   border: 1px solid rgb(71 85 105 / 72%);
@@ -1471,8 +1482,9 @@ input[type="range"]:focus-visible {
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
-  color: #cbd5e1;
-  font-size: 0.76rem;
+  color: var(--text-readable);
+  font-size: 0.82rem;
+  font-weight: 650;
 }
 
 .sdr-control select {
@@ -1595,7 +1607,7 @@ input[type="range"]:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid #334155;
+  border: 1px solid #52667e;
   border-radius: 0.75rem;
   background: #060911;
 }
@@ -1829,10 +1841,10 @@ body.side-by-side-mode .didactic-note summary {
   gap: 0.55rem;
   padding: 0.75rem 0.9rem;
   border-radius: 0.75rem;
-  color: #e2e8f0;
+  color: var(--text-strong);
   cursor: pointer;
-  font-size: 0.88rem;
-  font-weight: 650;
+  font-size: 0.92rem;
+  font-weight: 700;
   line-height: 1.4;
   list-style: none;
 }
@@ -1885,6 +1897,72 @@ body.side-by-side-mode .didactic-note summary {
 
 .note-content strong {
   color: #f1f5f9;
+}
+
+.parameter,
+.result-card,
+.spectrogram-metadata,
+.sdr-metadata,
+.sdr-controls,
+.appearance-drawer {
+  border-width: 1.5px;
+}
+
+.parameter:hover,
+.result-card:hover {
+  border-color: rgb(56 189 248 / 52%);
+}
+
+.parameter input[type="range"]:hover,
+.spectrogram-control input[type="range"]:hover,
+.sdr-control input[type="range"]:hover,
+.appearance-control input[type="range"]:hover {
+  filter: brightness(1.12);
+}
+
+.font-controls button,
+.appearance-toggle-btn,
+.preset-button,
+.side-by-side-toggle,
+#toggleDemodSideBySideBtn,
+.spectrogram-button,
+.sdr-control-button,
+.sbs-height-tools button {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.font-controls button:active,
+.appearance-toggle-btn:active,
+.preset-button:active,
+.side-by-side-toggle:active,
+#toggleDemodSideBySideBtn:active,
+.spectrogram-button:active,
+.sdr-control-button:active,
+.sbs-height-tools button:active {
+  transform: translateY(1px);
+}
+
+.sdr-control-button[aria-pressed="true"] {
+  border-width: 2px;
+  box-shadow: 0 0 0 3px rgb(248 113 113 / 12%);
+}
+
+.spectrogram-loop-control {
+  border-width: 1.5px;
+  font-weight: 650;
+}
+
+.spectrogram-loop-control:has(input:checked) {
+  border-color: rgb(34 211 238 / 55%);
+  color: #a5f3fc;
+}
+
+.demod-status-item,
+.trigger-badge,
+.summary-status,
+.link-status p {
+  border-width: 1.5px;
+  font-weight: 700;
 }
 
 @media (max-width: 1024px) {

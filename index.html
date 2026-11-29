@@ -110,13 +110,14 @@
         <button id="fontResetBtn" type="button" title="Restaurar tamanho padrão">100%</button>
       </div>
     </div>
-    <p>Ajuste os parâmetros de rádio e acompanhe os resultados do enlace em tempo real.</p>
+    <p>Orçamento de Enlace • Diretividade de Antenas • Modulação CSS • Demodulação FFT</p>
   </header>
 
   <nav class="section-nav" aria-label="Navegação do simulador">
     <a href="#link-results">Enlace</a>
     <a href="#spectrogramSection">Espectrograma</a>
     <a href="#sdrSection">SDR Virtual</a>
+    <a href="#demodChartsToolbar">Decodificação (FFT)</a>
   </nav>
 
   <section class="link-summary" aria-label="Resumo do enlace">
@@ -413,10 +414,11 @@
     </div>
     </div>
 
-    <div class="demod-charts-toolbar" role="group" aria-label="Controles do layout do decodificador">
+    <div id="demodChartsToolbar" class="demod-charts-toolbar" role="group" aria-label="Controles do layout do decodificador">
       <button id="toggleDemodSideBySideBtn" type="button" aria-pressed="false" title="Alternar entre visualização empilhada e lado a lado para o decodificador">◫ Lado a Lado</button>
-      <label class="demod-fs-control" title="Em fs = BW ocorre aliasing intencional somando os dois trechos em um único pico; em fs = 2*BW os dois degraus de frequência e os dois picos ficam visíveis separadamente">
+      <label class="demod-fs-control">
         Amostragem (fs):
+        <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Em fs = BW, o aliasing intencional dobra a frequência negativa sobre a positiva e soma a energia em um único bin. Em fs = 2×BW, os dois degraus horizontais e os dois picos da FFT ficam visíveis separadamente.</span></span>
         <select id="demodFsSelect">
           <option value="1" selected>1× BW (Aliasing LoRa)</option>
           <option value="2">2× BW (Sem Aliasing)</option>
@@ -426,10 +428,10 @@
 
     <div id="demodChartsContainer" class="demod-charts-container">
       <section class="card demod-mix-section" aria-labelledby="demod-mix-title">
-        <h2 id="demod-mix-title">Decodificação (Despreading — Multiplicação pelo Down-Chirp)</h2>
+        <h2 id="demod-mix-title">Decodificação (Despreading — Multiplicação pelo Down-Chirp) <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Multiplicar o up-chirp recebido pelo down-chirp local cancela a inclinação linear e converte a rampa em um tom de frequência constante.</span></span></h2>
         <div class="demod-status-row" role="group" aria-label="Estado do sinal despreading">
-          <span class="demod-status-item">Símbolo Tx <strong id="demodTxSymbol">--</strong></span>
-          <span class="demod-status-item">Frequência resultante <strong id="demodToneFreq">--</strong></span>
+          <span class="demod-status-item">Símbolo Tx <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Índice s (de 0 a 2^SF − 1) do símbolo atualmente sob o cursor do espectrograma.</span></span> <strong id="demodTxSymbol">--</strong></span>
+          <span class="demod-status-item">Frequência resultante <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Tom constante após o despreading: f+ = (s/M)·BW antes do wrap-around e f− = f+ − BW após a descontinuidade.</span></span> <strong id="demodToneFreq">--</strong></span>
           <div class="demod-layer-legend" aria-label="Camadas do gráfico">
             <span><i class="demod-legend-swatch demod-legend-up" aria-hidden="true"></i>Up-chirp recebido</span>
             <span><i class="demod-legend-swatch demod-legend-down" aria-hidden="true"></i>Down-chirp local</span>
@@ -442,17 +444,19 @@
         <details class="didactic-note">
           <summary>Nota Didática: Despreading pelo Down-Chirp</summary>
           <div class="note-content">
-            <p>Multiplicar o up-chirp recebido por um down-chirp padrão soma suas frequências instantâneas, cancelando a inclinação e convertendo a rampa em um tom. Em fs = 2×BW, a descontinuidade do wrap-around produz dois degraus horizontais separados por BW (f+ e f- = f+ - BW); em fs = 1×BW, o aliasing dobra f- exatamente sobre f+.</p>
+            <p><strong>Cancelamento da inclinação:</strong> multiplicar o up-chirp recebido pelo down-chirp local soma suas frequências instantâneas; as inclinações +R e -R se anulam, transformando a rampa em um tom de frequência constante.</p>
+            <p><strong>Descontinuidade (wrap-around):</strong> ao atingir +BW/2 e saltar para -BW/2, a frequência resultante cai exatamente BW, gerando dois degraus horizontais (f+ e f- = f+ - BW), visíveis no modo 2× BW.</p>
+            <p><strong>Aliasing intencional (1× BW):</strong> ao amostrar o receptor em fs = BW, a periodicidade espectral faz f- coincidir exatamente com f+, concentrando 100% da energia útil do símbolo em um único pico na FFT.</p>
           </div>
         </details>
       </section>
 
       <section class="card demod-fft-section" aria-labelledby="demod-fft-title">
-        <h2 id="demod-fft-title">FFT do Sinal Multiplicado (Detecção do Símbolo)</h2>
+        <h2 id="demod-fft-title">FFT do Sinal Multiplicado (Detecção do Símbolo) <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">A FFT transforma o tom de frequência constante em um pico estreito no bin correspondente ao símbolo transmitido.</span></span></h2>
         <div class="demod-status-row" role="group" aria-label="Estado da detecção FFT">
-          <span class="demod-status-item">Símbolo Detectado <strong id="demodRxSymbol">--</strong></span>
-          <span class="demod-status-item">Status <strong id="demodStatusBadge" class="demod-status-badge">--</strong> — Acerto/Erro</span>
-          <span class="demod-status-item">SNR/Ganho <strong id="demodSnrInfo">--</strong></span>
+          <span class="demod-status-item">Símbolo Detectado <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">ŝ é o bin de maior magnitude na FFT; no modo 2× BW, a detecção considera a maior energia combinada dos dois picos correspondentes.</span></span> <strong id="demodRxSymbol">--</strong></span>
+          <span class="demod-status-item">Status <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Compara ŝ com s. Erros podem ocorrer quando o ruído AWGN supera o pico do sinal, especialmente abaixo da sensibilidade do receptor.</span></span> <strong id="demodStatusBadge" class="demod-status-badge">--</strong> — Acerto/Erro</span>
+          <span class="demod-status-item">SNR/Ganho <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Mostra a SNR atual do enlace e o ganho de processamento LoRa, 10·log10(2^SF) dB, que ajuda a recuperar o símbolo mesmo com SNR negativa.</span></span> <strong id="demodSnrInfo">--</strong></span>
         </div>
         <canvas id="demodFftCanvas" width="900" height="320" aria-label="FFT do sinal multiplicado usada para detectar o símbolo LoRa">
           Seu navegador não oferece suporte ao elemento canvas.
