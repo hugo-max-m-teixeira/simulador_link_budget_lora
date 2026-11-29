@@ -997,12 +997,7 @@ function initializeSpectrogram() {
       return;
     }
 
-    if (spectrogramState.progress >= spectrogramState.symbols.length) {
-      spectrogramState.progress = 0;
-    }
-    setSpectrogramPlaying(true);
-    spectrogramState.lastFrameTimestamp = null;
-    playPauseButton.textContent = 'Pausar';
+    startSpectrogramTransmission();
   });
   resetSpectrogramButton.addEventListener('click', () => {
     spectrogramState.progress = 0;
@@ -1016,6 +1011,15 @@ function initializeSpectrogram() {
   speedValue.textContent = `${spectrogramState.speed.toFixed(2)}x`;
   updateSpectrogramParameters();
   resizeSpectrogramCanvas();
+}
+
+function startSpectrogramTransmission() {
+  if (spectrogramState.progress >= spectrogramState.symbols.length) {
+    spectrogramState.progress = 0;
+  }
+  setSpectrogramPlaying(true);
+  spectrogramState.lastFrameTimestamp = null;
+  playPauseButton.textContent = 'Pausar';
 }
 
 function roundedRect(ctx, x, y, width, height, radius) {
@@ -2879,5 +2883,6 @@ initializeDemodSideBySideControls();
 initializeSdrControls();
 initializeAppearanceControls();
 initializeSideBySideControls();
+startSpectrogramTransmission();
 window.requestAnimationFrame(drawFrame);
 window.requestAnimationFrame(drawSpectrogramFrame);
