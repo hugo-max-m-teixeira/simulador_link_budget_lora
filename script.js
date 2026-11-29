@@ -70,6 +70,21 @@ const rfChartsContainer = getElement('rfChartsContainer');
 const sbsResizeHandle = getElement('sbsResizeHandle');
 const sbsHeightValue = getElement('sbsHeightValue');
 const resetSbsHeightButton = getElement('resetSbsHeightBtn');
+const demodMixCanvas = getElement('demodMixCanvas');
+const demodMixContext = demodMixCanvas.getContext('2d');
+const demodFftCanvas = getElement('demodFftCanvas');
+const demodFftContext = demodFftCanvas.getContext('2d');
+const demodTxSymbol = getElement('demodTxSymbol');
+const demodToneFreq = getElement('demodToneFreq');
+const demodRxSymbol = getElement('demodRxSymbol');
+const demodStatusBadge = getElement('demodStatusBadge');
+const demodSnrInfo = getElement('demodSnrInfo');
+const demodFsSelect = getElement('demodFsSelect');
+const demodToneColor = getElement('demodToneColor');
+const demodFftColor = getElement('demodFftColor');
+const toggleDemodSideBySideButton = getElement('toggleDemodSideBySideBtn');
+const demodChartsContainer = getElement('demodChartsContainer');
+const demodResizeHandle = getElement('demodResizeHandle');
 const fontDecreaseButton = getElement('fontDecreaseBtn');
 const fontScaleValue = getElement('fontScaleVal');
 const fontIncreaseButton = getElement('fontIncreaseBtn');
@@ -84,6 +99,9 @@ if (!spectrogramContext) {
 if (!sdrContext) {
   throw new Error('Não foi possível inicializar o contexto 2D do SDR.');
 }
+if (!demodMixContext || !demodFftContext) {
+  throw new Error('Não foi possível inicializar os contextos 2D do decodificador LoRa.');
+}
 
 const statusClasses = ['status-good', 'status-weak', 'status-lost'];
 const DEFAULT_APPEARANCE = {
@@ -92,7 +110,9 @@ const DEFAULT_APPEARANCE = {
   specChirpColor: '#4ade80',
   specCursorColor: '#f8fafc',
   sdrLineColor: '#facc15',
-  sdrLineBrightness: '1.0'
+  sdrLineBrightness: '1.0',
+  demodToneColor: '#f472b6',
+  demodFftColor: '#facc15'
 };
 const PROJECTOR_APPEARANCE = {
   linkSignalColor: '#facc15',
@@ -100,7 +120,9 @@ const PROJECTOR_APPEARANCE = {
   specChirpColor: '#fde047',
   specCursorColor: '#ffffff',
   sdrLineColor: '#ffffff',
-  sdrLineBrightness: '1.8'
+  sdrLineBrightness: '1.8',
+  demodToneColor: '#ffffff',
+  demodFftColor: '#ffffff'
 };
 const state = {
   linkMargin: 0,
@@ -125,6 +147,7 @@ const spectrogramState = {
 };
 // Desacelera o tempo visual para manter cada chirp perceptível na animação.
 const SPECTROGRAM_SYMBOL_PLAYBACK_MS = 850;
+const SPECTROGRAM_BANDWIDTH_KHZ = 125;
 const SDR_NOISE_FLOOR_DBM = -117;
 const SDR_BIN_COUNT = 256;
 const SDR_WATERFALL_PALETTE = [
@@ -147,6 +170,12 @@ let singleCaptureFrames = 0;
 let waterfallScrollAcc = 0;
 let chartsResizeAnimationFrame = null;
 let chartResizeDrag = null;
+let demodMixCanvasSize = null;
+let demodFftCanvasSize = null;
+let demodSequenceRevision = 0;
+let demodAnalysis = null;
+let demodResizeAnimationFrame = null;
+let demodResizeDrag = null;
 
 const presets = {
   urban: { pTx: 14, gTx: 2, lPath: 105, gRx: 2, thRx: -123 },
@@ -270,6 +299,7 @@ function updateResults() {
   summaryLinkMargin.textContent = linkMargin.toFixed(1);
   summaryEirp.textContent = eirp.toFixed(1);
   summarySnr.textContent = getSdrMetrics().snr.toFixed(1);
+  syncDemodulation();
 }
 
 let canvasSize = null;
@@ -386,6 +416,7 @@ function updateSpectrogramMetadata() {
 // Reinicia a reprodução ao trocar a sequência de símbolos.
 function setSpectrogramSymbols(text, normalizeInput) {
   spectrogramState.symbols = parseSymbols(text, spectrogramState.symbolCount - 1);
+  demodSequenceRevision += 1;
   if (normalizeInput) {
     symbolsInput.value = spectrogramState.symbols.join(', ');
   }
@@ -395,11 +426,13 @@ function setSpectrogramSymbols(text, normalizeInput) {
   spectrogramState.lastFrameTimestamp = null;
   playPauseButton.textContent = 'Transmitir';
   updateSpectrogramMetadata();
+  syncDemodulation();
 }
 
 function setSpectrogramPlaying(isPlaying) {
   spectrogramState.playing = isPlaying;
   playPauseButton.setAttribute('aria-pressed', String(isPlaying));
+  syncDemodulation();
 }
 
 // Atualiza M, Tsym e normaliza os símbolos quando o SF muda.
@@ -493,12 +526,44 @@ function resizeSdrCanvas() {
   };
 }
 
+// Mantém os dois canvases de demodulação nítidos em qualquer tamanho e pixel ratio.
+function resizeDemodCanvas(targetCanvas) {
+  const width = targetCanvas.clientWidth;
+  const height = targetCanvas.clientHeight;
+  if (width === 0 || height === 0) {
+    return null;
+  }
+
+  const pixelRatio = window.devicePixelRatio || 1;
+  const pixelWidth = Math.round(width * pixelRatio);
+  const pixelHeight = Math.round(height * pixelRatio);
+  if (targetCanvas.width !== pixelWidth || targetCanvas.height !== pixelHeight) {
+    targetCanvas.width = pixelWidth;
+    targetCanvas.height = pixelHeight;
+  }
+
+  return {
+    width,
+    height,
+    scaleX: pixelWidth / width,
+    scaleY: pixelHeight / height
+  };
+}
+
+function resizeDemodCanvases() {
+  demodMixCanvasSize = resizeDemodCanvas(demodMixCanvas);
+  demodFftCanvasSize = resizeDemodCanvas(demodFftCanvas);
+}
+
 // Sincroniza as resoluções internas e redesenha os gráficos sem avançar as animações.
 function resizeAndRedrawCharts() {
   const previousSdrBins = sdrState.lastBins;
   resizeSpectrogramCanvas();
   resizeSdrCanvas();
+  resizeDemodCanvases();
   renderSpectrogramCanvas();
+  syncDemodulation();
+  renderDemodulationCharts();
 
   if (!sdrState.canvasSize) {
     return;
@@ -726,6 +791,138 @@ function initializeSideBySideControls() {
   updateSbsHeightValue();
 }
 
+function setDemodSideBySideMode(enabled) {
+  document.body.classList.toggle('demod-side-by-side-mode', enabled);
+  toggleDemodSideBySideButton.setAttribute('aria-pressed', String(enabled));
+  toggleDemodSideBySideButton.textContent = enabled ? '▤ Empilhado' : '◫ Lado a Lado';
+
+  if (!enabled) {
+    document.body.style.removeProperty('--demod-canvas-height');
+  }
+
+  resizeDemodCanvases();
+  syncDemodulation();
+  renderDemodulationCharts();
+  if (enabled) {
+    demodChartsContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+function scheduleDemodResize() {
+  if (demodResizeAnimationFrame !== null) {
+    return;
+  }
+  demodResizeAnimationFrame = window.requestAnimationFrame(() => {
+    demodResizeAnimationFrame = null;
+    resizeDemodCanvases();
+    renderDemodulationCharts();
+  });
+}
+
+function finishDemodResize(event) {
+  if (!demodResizeDrag || event.pointerId !== demodResizeDrag.pointerId) {
+    return;
+  }
+  demodResizeDrag = null;
+  if (demodResizeAnimationFrame !== null) {
+    window.cancelAnimationFrame(demodResizeAnimationFrame);
+    demodResizeAnimationFrame = null;
+  }
+  resizeDemodCanvases();
+  renderDemodulationCharts();
+}
+
+function initializeDemodSideBySideControls() {
+  toggleDemodSideBySideButton.addEventListener('click', () => {
+    setDemodSideBySideMode(!document.body.classList.contains('demod-side-by-side-mode'));
+  });
+  demodFsSelect.addEventListener('change', syncDemodulation);
+
+  demodResizeHandle.addEventListener('pointerdown', (event) => {
+    if (
+      !document.body.classList.contains('demod-side-by-side-mode')
+      || !event.isPrimary
+      || event.button !== 0
+    ) {
+      return;
+    }
+
+    const height = demodMixCanvas.clientHeight || demodFftCanvas.clientHeight;
+    if (height === 0) {
+      return;
+    }
+    demodResizeDrag = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startHeight: height
+    };
+    demodResizeHandle.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  demodResizeHandle.addEventListener('pointermove', (event) => {
+    if (!demodResizeDrag || event.pointerId !== demodResizeDrag.pointerId) {
+      return;
+    }
+    const maxHeight = Math.max(240, Math.round(window.innerHeight * 0.82));
+    const height = clamp(
+      demodResizeDrag.startHeight + event.clientY - demodResizeDrag.startY,
+      240,
+      maxHeight
+    );
+    document.body.style.setProperty('--demod-canvas-height', `${height}px`);
+    scheduleDemodResize();
+  });
+
+  demodResizeHandle.addEventListener('pointerup', finishDemodResize);
+  demodResizeHandle.addEventListener('pointercancel', finishDemodResize);
+  demodResizeHandle.addEventListener('dblclick', () => {
+    if (!document.body.classList.contains('demod-side-by-side-mode')) {
+      return;
+    }
+    const topOfCanvas = Math.max(
+      demodMixCanvas.getBoundingClientRect().top,
+      demodFftCanvas.getBoundingClientRect().top
+    );
+    const maxHeight = Math.max(240, Math.round(window.innerHeight * 0.82));
+    const availableHeight = window.innerHeight - topOfCanvas - 36;
+    const height = clamp(Math.round(availableHeight), 240, maxHeight);
+    document.body.style.setProperty('--demod-canvas-height', `${height}px`);
+    resizeDemodCanvases();
+    renderDemodulationCharts();
+  });
+
+  demodResizeHandle.addEventListener('keydown', (event) => {
+    if (!document.body.classList.contains('demod-side-by-side-mode')) {
+      return;
+    }
+    const currentHeight = demodMixCanvas.clientHeight || 360;
+    const maxHeight = Math.max(240, Math.round(window.innerHeight * 0.82));
+    let height;
+    if (event.key === 'ArrowUp') {
+      height = clamp(currentHeight + 20, 240, maxHeight);
+    } else if (event.key === 'ArrowDown') {
+      height = clamp(currentHeight - 20, 240, maxHeight);
+    } else if (event.key === 'Home') {
+      height = clamp(360, 240, maxHeight);
+    } else {
+      return;
+    }
+    event.preventDefault();
+    document.body.style.setProperty('--demod-canvas-height', `${height}px`);
+    resizeDemodCanvases();
+    renderDemodulationCharts();
+  });
+
+  window.addEventListener('resize', () => {
+    resizeDemodCanvases();
+    renderDemodulationCharts();
+  });
+  resizeDemodCanvases();
+  syncDemodulation();
+  renderDemodulationCharts();
+}
+
 // Abre/fecha a gaveta e atualiza seu estado acessível.
 function setAppearanceDrawerOpen(isOpen) {
   appearanceDrawer.classList.toggle('open', isOpen);
@@ -733,7 +930,7 @@ function setAppearanceDrawerOpen(isOpen) {
   (isOpen ? closeAppearanceButton : openAppearanceButton).focus();
 }
 
-// Atualiza os controles e redesenha os três gráficos com uma paleta.
+// Atualiza os controles e redesenha os gráficos com uma paleta.
 function applyAppearanceColors(config) {
   linkSignalColor.value = config.linkSignalColor;
   linkSignalBrightness.value = config.linkSignalBrightness;
@@ -741,6 +938,8 @@ function applyAppearanceColors(config) {
   specCursorColor.value = config.specCursorColor;
   sdrLineColor.value = config.sdrLineColor;
   sdrLineBrightness.value = config.sdrLineBrightness;
+  demodToneColor.value = config.demodToneColor;
+  demodFftColor.value = config.demodFftColor;
 
   updateLinkSignalBrightnessValue();
   updateSdrControlValues();
@@ -768,6 +967,8 @@ function initializeAppearanceControls() {
   });
   specChirpColor.addEventListener('input', redrawSpectrogram);
   specCursorColor.addEventListener('input', redrawSpectrogram);
+  demodToneColor.addEventListener('input', renderDemodulationCharts);
+  demodFftColor.addEventListener('input', renderDemodulationCharts);
 
   projectorColorsButton.addEventListener('click', () => applyAppearanceColors(PROJECTOR_APPEARANCE));
   resetColorsButton.addEventListener('click', () => applyAppearanceColors(DEFAULT_APPEARANCE));
@@ -1472,6 +1673,7 @@ function drawSpectrogramFrame(timestamp) {
   }
 
   renderSpectrogramCanvas();
+  syncDemodulation();
   drawSdrFrame();
   window.requestAnimationFrame(drawSpectrogramFrame);
 }
@@ -1479,6 +1681,7 @@ function drawSpectrogramFrame(timestamp) {
 // Repinta imediatamente com as cores escolhidas, inclusive durante a pausa.
 function redrawSpectrogram() {
   renderSpectrogramCanvas();
+  renderDemodulationCharts();
 }
 
 // Calcula o RSSI recebido e a SNR estimada usando o piso de ruído fixo.
@@ -1488,6 +1691,660 @@ function getSdrMetrics() {
     rssi,
     snr: rssi - SDR_NOISE_FLOOR_DBM
   };
+}
+
+// Executa uma FFT radix-2 in-place com a convenção de sinal da transformada direta.
+function fftRadix2(re, im) {
+  const length = re.length;
+  if (
+    length !== im.length
+    || length < 2
+    || (length & (length - 1)) !== 0
+  ) {
+    throw new RangeError('A FFT radix-2 requer vetores de mesmo tamanho e comprimento potência de 2.');
+  }
+
+  let reversed = 0;
+  for (let index = 1; index < length; index += 1) {
+    let bit = length >> 1;
+    while (reversed & bit) {
+      reversed ^= bit;
+      bit >>= 1;
+    }
+    reversed ^= bit;
+    if (index < reversed) {
+      [re[index], re[reversed]] = [re[reversed], re[index]];
+      [im[index], im[reversed]] = [im[reversed], im[index]];
+    }
+  }
+
+  for (let size = 2; size <= length; size <<= 1) {
+    const halfSize = size >> 1;
+    const phaseStep = -2 * Math.PI / size;
+    for (let start = 0; start < length; start += size) {
+      for (let offset = 0; offset < halfSize; offset += 1) {
+        const phase = phaseStep * offset;
+        const twiddleRe = Math.cos(phase);
+        const twiddleIm = Math.sin(phase);
+        const even = start + offset;
+        const odd = even + halfSize;
+        const productRe = twiddleRe * re[odd] - twiddleIm * im[odd];
+        const productIm = twiddleRe * im[odd] + twiddleIm * re[odd];
+        const evenRe = re[even];
+        const evenIm = im[even];
+
+        re[even] = evenRe + productRe;
+        im[even] = evenIm + productIm;
+        re[odd] = evenRe - productRe;
+        im[odd] = evenIm - productIm;
+      }
+    }
+  }
+
+  return { re, im };
+}
+
+function getDemodulationPosition() {
+  if (spectrogramState.symbols.length === 0) {
+    return null;
+  }
+  if (!spectrogramState.playing) {
+    return { index: 0, progress: 0, symbol: spectrogramState.symbols[0] };
+  }
+  return getSpectrogramPosition();
+}
+
+function centeredBinFrequency(symbol, symbolCount) {
+  const normalized = symbol / symbolCount;
+  return ((normalized + 0.5) % 1 + 1) % 1 - 0.5;
+}
+
+function getDemodSamplingFactor() {
+  const factor = Number(demodFsSelect.value);
+  if (factor !== 1 && factor !== 2) {
+    throw new RangeError(`Taxa de amostragem do decodificador inválida: ${demodFsSelect.value}`);
+  }
+  return factor;
+}
+
+function formatDemodFrequency(symbol, symbolCount, samplingFactor) {
+  const formatFrequency = (frequency) => {
+    const sign = frequency > 0 ? '+' : '';
+    return `${sign}${frequency.toLocaleString('pt-BR', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    })}`;
+  };
+  if (samplingFactor === 1) {
+    const frequency = centeredBinFrequency(symbol, symbolCount) * SPECTROGRAM_BANDWIDTH_KHZ;
+    return `${formatFrequency(frequency)} kHz / bin ${symbol}`;
+  }
+
+  const positiveFrequency = symbol / symbolCount * SPECTROGRAM_BANDWIDTH_KHZ;
+  const negativeFrequency = positiveFrequency - SPECTROGRAM_BANDWIDTH_KHZ;
+  return `f+ ${formatFrequency(positiveFrequency)} / f- ${formatFrequency(negativeFrequency)} kHz; bins ${symbol} & ${symbolCount + symbol}`;
+}
+
+function synthesizeDemodulation(symbol, symbolCount, snrDb, samplingFactor) {
+  const safeSnrDb = clamp(Number.isFinite(snrDb) ? snrDb : 0, -300, 300);
+  const signalToNoiseRatio = Math.pow(10, safeSnrDb / 10);
+  const sigma = Math.sqrt(samplingFactor / (2 * signalToNoiseRatio));
+  const sampleCount = symbolCount * samplingFactor;
+  const real = new Float64Array(sampleCount);
+  const imaginary = new Float64Array(sampleCount);
+  const nWrap = samplingFactor === 2 ? 2 * (symbolCount - symbol) : 0;
+
+  for (let sample = 0; sample < sampleCount; sample += 1) {
+    const phase = samplingFactor === 1
+      ? 2 * Math.PI * symbol * sample / symbolCount
+      : sample < nWrap
+        ? 2 * Math.PI * symbol * sample / sampleCount
+        : 2 * Math.PI * (symbol - symbolCount) * sample / sampleCount;
+    const u1 = Math.max(Number.EPSILON, Math.random());
+    const u2 = Math.random();
+    const gaussianScale = Math.sqrt(-2 * Math.log(u1));
+    const gaussianReal = gaussianScale * Math.cos(2 * Math.PI * u2);
+    const gaussianImaginary = gaussianScale * Math.sin(2 * Math.PI * u2);
+
+    real[sample] = Math.cos(phase) + sigma * gaussianReal;
+    imaginary[sample] = Math.sin(phase) + sigma * gaussianImaginary;
+  }
+
+  fftRadix2(real, imaginary);
+  const fftMagnitudes = new Float64Array(sampleCount);
+  for (let bin = 0; bin < sampleCount; bin += 1) {
+    const magnitude = Math.hypot(real[bin], imaginary[bin]) / sampleCount;
+    fftMagnitudes[bin] = magnitude;
+  }
+
+  let detectedSymbol = 0;
+  let detectedBin = 0;
+  if (samplingFactor === 1) {
+    let highestMagnitude = -Infinity;
+    for (let bin = 0; bin < symbolCount; bin += 1) {
+      if (fftMagnitudes[bin] > highestMagnitude) {
+        highestMagnitude = fftMagnitudes[bin];
+        detectedSymbol = bin;
+      }
+    }
+    detectedBin = detectedSymbol;
+  } else {
+    let highestPairEnergy = -Infinity;
+    for (let symbolBin = 0; symbolBin < symbolCount; symbolBin += 1) {
+      const positiveMagnitude = fftMagnitudes[symbolBin];
+      const negativeMagnitude = fftMagnitudes[symbolBin + symbolCount];
+      const pairEnergy = positiveMagnitude ** 2 + negativeMagnitude ** 2;
+      if (pairEnergy > highestPairEnergy) {
+        highestPairEnergy = pairEnergy;
+        detectedSymbol = symbolBin;
+      }
+    }
+    detectedBin = fftMagnitudes[detectedSymbol] >= fftMagnitudes[detectedSymbol + symbolCount]
+      ? detectedSymbol
+      : detectedSymbol + symbolCount;
+  }
+
+  const fftShiftedMagnitudes = samplingFactor === 2
+    ? Float64Array.from(
+      { length: sampleCount },
+      (_, index) => fftMagnitudes[(index + symbolCount) % sampleCount]
+    )
+    : null;
+
+  return {
+    fftMagnitudes,
+    fftShiftedMagnitudes,
+    detectedBin,
+    detectedSymbol,
+    sampleCount
+  };
+}
+
+// Atualiza a análise apenas quando muda o símbolo, o canal ou a sequência transmitida.
+function syncDemodulation() {
+  const position = getDemodulationPosition();
+  if (!position) {
+    return;
+  }
+
+  const snrDb = getSdrMetrics().snr;
+  const samplingFactor = getDemodSamplingFactor();
+  const cacheKey = [
+    demodSequenceRevision,
+    position.index,
+    position.symbol,
+    spectrogramState.spreadingFactor,
+    spectrogramState.symbolCount,
+    samplingFactor,
+    SPECTROGRAM_BANDWIDTH_KHZ,
+    state.lPath,
+    snrDb
+  ].join(':');
+
+  if (!demodAnalysis || demodAnalysis.cacheKey !== cacheKey) {
+    const analysis = synthesizeDemodulation(
+      position.symbol,
+      spectrogramState.symbolCount,
+      snrDb,
+      samplingFactor
+    );
+    demodAnalysis = {
+      ...analysis,
+      cacheKey,
+      symbol: position.symbol,
+      symbolCount: spectrogramState.symbolCount,
+      samplingFactor
+    };
+    demodTxSymbol.textContent = `s = ${position.symbol}`;
+    demodToneFreq.textContent = formatDemodFrequency(
+      position.symbol,
+      spectrogramState.symbolCount,
+      samplingFactor
+    );
+    demodRxSymbol.textContent = `ŝ = ${analysis.detectedSymbol}`;
+    demodSnrInfo.textContent = `SNR ${snrDb.toFixed(1)} dB / ganho ${(
+      10 * Math.log10(spectrogramState.symbolCount)
+    ).toFixed(1)} dB`;
+
+    const isCorrect = analysis.detectedSymbol === position.symbol;
+    demodStatusBadge.textContent = isCorrect ? '✓ OK' : '✗ Erro';
+    demodStatusBadge.classList.toggle('status-ok', isCorrect);
+    demodStatusBadge.classList.toggle('status-err', !isCorrect);
+    renderDemodFftCanvas();
+  }
+
+  renderDemodMixCanvas(position);
+}
+
+function drawDemodAxes(ctx, plot, height, yTicks, xTicks, xLabel, yLabel) {
+  const { x, y, width: plotWidth, height: plotHeight } = plot;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = `${getCanvasFontSize(10)}px system-ui, sans-serif`;
+  ctx.textBaseline = 'middle';
+
+  yTicks.forEach(({ position, label }) => {
+    const tickY = y + position * plotHeight;
+    ctx.beginPath();
+    ctx.moveTo(x, tickY);
+    ctx.lineTo(x + plotWidth, tickY);
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillText(label, x - 8, tickY);
+  });
+
+  xTicks.forEach(({ position, label }) => {
+    const tickX = x + position * plotWidth;
+    ctx.beginPath();
+    ctx.moveTo(tickX, y);
+    ctx.lineTo(tickX, y + plotHeight);
+    ctx.stroke();
+    ctx.textAlign = position === 0 ? 'left' : position === 1 ? 'right' : 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(label, tickX, y + plotHeight + 5);
+  });
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y + plotHeight);
+  ctx.lineTo(x + plotWidth, y + plotHeight);
+  ctx.stroke();
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText(xLabel, x + plotWidth / 2, height - 17);
+  ctx.save();
+  ctx.translate(13, y + plotHeight / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText(yLabel, 0, 0);
+  ctx.restore();
+  ctx.restore();
+}
+
+const DEMOD_FREQUENCY_TICKS = [
+  { position: 0, label: '+0.5' },
+  { position: 0.5, label: '0' },
+  { position: 1, label: '-0.5' }
+];
+const DEMOD_TWO_X_FREQUENCY_TICKS = [
+  { position: 0, label: '+1.0' },
+  { position: 0.25, label: '+0.5' },
+  { position: 0.5, label: '0' },
+  { position: 0.75, label: '-0.5' },
+  { position: 1, label: '-1.0' }
+];
+const DEMOD_TIME_TICKS = [
+  { position: 0, label: '0' },
+  { position: 0.25, label: '0.25' },
+  { position: 0.5, label: '0.50' },
+  { position: 0.75, label: '0.75' },
+  { position: 1, label: '1.0' }
+];
+const DEMOD_MAGNITUDE_TICKS = [
+  { position: 1 - 1 / 1.2, label: '1.0' },
+  { position: 1 - 0.5 / 1.2, label: '0.5' },
+  { position: 1, label: '0' }
+];
+
+function getDemodBinTicks(symbolCount, sampleCount, samplingFactor) {
+  if (samplingFactor === 2) {
+    const centeredBins = [
+      -symbolCount,
+      -symbolCount / 2,
+      0,
+      symbolCount / 2,
+      symbolCount - 1
+    ];
+    return centeredBins.map((bin) => ({
+      position: (bin + symbolCount) / (sampleCount - 1),
+      label: String(bin)
+    }));
+  }
+
+  const lastBin = symbolCount - 1;
+  return [0, 0.25, 0.5, 0.75, 1].map((position) => ({
+    position,
+    label: String(Math.round(position * lastBin))
+  }));
+}
+
+function drawDemodPlotAxes(ctx, plot, height, type, symbolCount, sampleCount, samplingFactor) {
+  if (type === 'frequency') {
+    const frequencyTicks = samplingFactor === 1
+      ? DEMOD_FREQUENCY_TICKS
+      : DEMOD_TWO_X_FREQUENCY_TICKS;
+    drawDemodAxes(
+      ctx,
+      plot,
+      height,
+      frequencyTicks,
+      DEMOD_TIME_TICKS,
+      'Tempo normalizado (Tsym)',
+      'Frequência normalizada (f/BW)'
+    );
+    return;
+  }
+  drawDemodAxes(
+    ctx,
+    plot,
+    height,
+    DEMOD_MAGNITUDE_TICKS,
+    getDemodBinTicks(symbolCount, sampleCount, samplingFactor),
+    samplingFactor === 2
+      ? `Bin após fftshift (k = -M a M-1; M = ${symbolCount})`
+      : `Índice do bin k (M = ${symbolCount})`,
+    `Magnitude |Y[k]| / ${samplingFactor === 2 ? 'N' : 'M'}`
+  );
+}
+
+function drawDemodUpChirp(ctx, plot, symbol, symbolCount, frequencyLimit) {
+  const wrapTime = 1 - symbol / symbolCount;
+  const xForTime = (time) => plot.x + time * plot.width;
+  const yForFrequency = (frequency) => (
+    plot.y + (frequencyLimit - frequency) / (2 * frequencyLimit) * plot.height
+  );
+  const drawSegment = (start, end, offset) => {
+    const steps = Math.max(2, Math.ceil((end - start) * 240));
+    ctx.beginPath();
+    for (let step = 0; step <= steps; step += 1) {
+      const time = start + (end - start) * step / steps;
+      const frequency = time + symbol / symbolCount + offset;
+      const x = xForTime(time);
+      const y = yForFrequency(frequency);
+      if (step === 0) {
+        ctx.moveTo(x, y);
+      } else {
+        ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  };
+
+  ctx.save();
+  ctx.strokeStyle = hexToRgba(specChirpColor.value, 0.35);
+  ctx.lineWidth = 2;
+  drawSegment(0, wrapTime, -0.5);
+  if (wrapTime < 1) {
+    drawSegment(wrapTime, 1, -1.5);
+  }
+  ctx.restore();
+  return wrapTime;
+}
+
+function renderDemodMixCanvas(position) {
+  if (!demodMixCanvasSize || !demodAnalysis) {
+    return;
+  }
+
+  const { width, height, scaleX, scaleY } = demodMixCanvasSize;
+  const ctx = demodMixContext;
+  ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#060911';
+  ctx.fillRect(0, 0, width, height);
+
+  const plot = {
+    x: 62,
+    y: 28,
+    width: Math.max(1, width - 84),
+    height: Math.max(1, height - 76)
+  };
+  const symbol = demodAnalysis.symbol;
+  const symbolCount = demodAnalysis.symbolCount;
+  const samplingFactor = demodAnalysis.samplingFactor;
+  const frequencyLimit = samplingFactor === 1 ? 0.5 : 1;
+  const yForFrequency = (frequency) => (
+    plot.y + (frequencyLimit - frequency) / (2 * frequencyLimit) * plot.height
+  );
+  if (samplingFactor === 2) {
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.055)';
+    ctx.fillRect(
+      plot.x,
+      yForFrequency(0.5),
+      plot.width,
+      yForFrequency(-0.5) - yForFrequency(0.5)
+    );
+  }
+  drawDemodPlotAxes(
+    ctx,
+    plot,
+    height,
+    'frequency',
+    symbolCount,
+    demodAnalysis.sampleCount,
+    samplingFactor
+  );
+  const wrapTime = drawDemodUpChirp(ctx, plot, symbol, symbolCount, frequencyLimit);
+  const xForTime = (time) => plot.x + time * plot.width;
+
+  if (samplingFactor === 2) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.42)';
+    ctx.lineWidth = 1.2;
+    [0.5, -0.5].forEach((frequency) => {
+      ctx.beginPath();
+      ctx.moveTo(plot.x, yForFrequency(frequency));
+      ctx.lineTo(plot.x + plot.width, yForFrequency(frequency));
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(xForTime(0), yForFrequency(0.5));
+  ctx.lineTo(xForTime(1), yForFrequency(-0.5));
+  ctx.setLineDash([6, 5]);
+  ctx.strokeStyle = hexToRgba('#38bdf8', 0.4);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(xForTime(wrapTime), plot.y);
+  ctx.lineTo(xForTime(wrapTime), plot.y + plot.height);
+  ctx.setLineDash([2, 4]);
+  ctx.strokeStyle = 'rgba(203, 213, 225, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.save();
+  ctx.beginPath();
+  if (samplingFactor === 1) {
+    const toneY = yForFrequency(centeredBinFrequency(symbol, symbolCount));
+    ctx.moveTo(plot.x, toneY);
+    ctx.lineTo(plot.x + plot.width, toneY);
+  } else {
+    const positiveFrequency = symbol / symbolCount;
+    const negativeFrequency = positiveFrequency - 1;
+    ctx.moveTo(plot.x, yForFrequency(positiveFrequency));
+    ctx.lineTo(xForTime(wrapTime), yForFrequency(positiveFrequency));
+    ctx.moveTo(xForTime(wrapTime), yForFrequency(negativeFrequency));
+    ctx.lineTo(plot.x + plot.width, yForFrequency(negativeFrequency));
+  }
+  ctx.strokeStyle = demodToneColor.value;
+  ctx.lineWidth = 2.6;
+  ctx.shadowColor = demodToneColor.value;
+  ctx.shadowBlur = 8;
+  ctx.stroke();
+  ctx.restore();
+  if (samplingFactor === 2 && wrapTime < 1) {
+    const positiveFrequency = symbol / symbolCount;
+    const negativeFrequency = positiveFrequency - 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(xForTime(wrapTime), yForFrequency(positiveFrequency));
+    ctx.lineTo(xForTime(wrapTime), yForFrequency(negativeFrequency));
+    ctx.setLineDash([3, 4]);
+    ctx.strokeStyle = hexToRgba(demodToneColor.value, 0.65);
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const cursorX = xForTime(position.progress);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cursorX, plot.y);
+  ctx.lineTo(cursorX, plot.y + plot.height);
+  ctx.strokeStyle = hexToRgba(specCursorColor.value, 0.8);
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function renderDemodFftCanvas() {
+  if (!demodFftCanvasSize || !demodAnalysis) {
+    return;
+  }
+
+  const { width, height, scaleX, scaleY } = demodFftCanvasSize;
+  const ctx = demodFftContext;
+  ctx.save();
+  ctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = '#060911';
+  ctx.fillRect(0, 0, width, height);
+
+  const plot = {
+    x: 62,
+    y: 28,
+    width: Math.max(1, width - 84),
+    height: Math.max(1, height - 76)
+  };
+  const symbolCount = demodAnalysis.symbolCount;
+  const sampleCount = demodAnalysis.sampleCount;
+  const samplingFactor = demodAnalysis.samplingFactor;
+  const displayMagnitudes = samplingFactor === 2
+    ? demodAnalysis.fftShiftedMagnitudes
+    : demodAnalysis.fftMagnitudes;
+  const maxMagnitude = 1.2;
+  const xForIndex = (index) => plot.x + index / Math.max(1, sampleCount - 1) * plot.width;
+  const yForMagnitude = (magnitude) => (
+    plot.y + (1 - clamp(magnitude / maxMagnitude, 0, 1)) * plot.height
+  );
+  drawDemodPlotAxes(
+    ctx,
+    plot,
+    height,
+    'fft',
+    symbolCount,
+    demodAnalysis.sampleCount,
+    demodAnalysis.samplingFactor
+  );
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(xForIndex(0), plot.y + plot.height);
+  for (let bin = 0; bin < sampleCount; bin += 1) {
+    ctx.lineTo(xForIndex(bin), yForMagnitude(displayMagnitudes[bin]));
+  }
+  ctx.lineTo(xForIndex(sampleCount - 1), plot.y + plot.height);
+  ctx.closePath();
+  const fill = ctx.createLinearGradient(0, plot.y, 0, plot.y + plot.height);
+  fill.addColorStop(0, hexToRgba(demodFftColor.value, 0.28));
+  fill.addColorStop(1, hexToRgba(demodFftColor.value, 0.015));
+  ctx.fillStyle = fill;
+  ctx.fill();
+
+  ctx.beginPath();
+  for (let bin = 0; bin < sampleCount; bin += 1) {
+    const x = xForIndex(bin);
+    const y = yForMagnitude(displayMagnitudes[bin]);
+    if (bin === 0) {
+      ctx.moveTo(x, y);
+    } else {
+      ctx.lineTo(x, y);
+    }
+  }
+  ctx.strokeStyle = demodFftColor.value;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  const drawPeakMarker = (index, label, color, labelOffset = 0, showPoint = true) => {
+    const x = xForIndex(index);
+    const y = yForMagnitude(displayMagnitudes[index]);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x, plot.y);
+    ctx.lineTo(x, plot.y + plot.height);
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    if (showPoint) {
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, 2 * Math.PI);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.font = `600 ${getCanvasFontSize(samplingFactor === 2 ? 10 : 11)}px system-ui, sans-serif`;
+      ctx.textAlign = x > plot.x + plot.width * 0.72 ? 'right' : 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(label, ctx.textAlign === 'right' ? x - 5 : x + 5, plot.y + 4 + labelOffset);
+    }
+    ctx.restore();
+  };
+
+  if (samplingFactor === 2) {
+    const zeroX = xForIndex(symbolCount);
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(zeroX, plot.y);
+    ctx.lineTo(zeroX, plot.y + plot.height);
+    ctx.setLineDash([4, 5]);
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+
+    const decoded = demodAnalysis.detectedSymbol;
+    if (decoded === 0) {
+      drawPeakMarker(symbolCount, '+0', '#f8fafc');
+    } else {
+      const positiveIndex = symbolCount + decoded;
+      const negativeIndex = decoded;
+      const primaryIndex = demodAnalysis.detectedBin < symbolCount
+        ? symbolCount + demodAnalysis.detectedBin
+        : demodAnalysis.detectedBin - symbolCount;
+      drawPeakMarker(negativeIndex, `${decoded} - M`, primaryIndex === negativeIndex ? '#f8fafc' : '#bae6fd');
+      drawPeakMarker(positiveIndex, `+${decoded}`, primaryIndex === positiveIndex ? '#f8fafc' : '#bae6fd', 14);
+    }
+
+    if (demodAnalysis.detectedSymbol !== demodAnalysis.symbol) {
+      const expectedIndices = demodAnalysis.symbol === 0
+        ? [symbolCount]
+        : [demodAnalysis.symbol, symbolCount + demodAnalysis.symbol];
+      expectedIndices.forEach((index) => {
+        drawPeakMarker(index, '', '#fb7185', 0, false);
+      });
+    }
+  } else {
+    const detectedIndex = demodAnalysis.detectedSymbol;
+    drawPeakMarker(detectedIndex, `Pico: ŝ = ${demodAnalysis.detectedSymbol}`, '#f8fafc');
+
+    if (demodAnalysis.detectedSymbol !== demodAnalysis.symbol) {
+      drawPeakMarker(demodAnalysis.symbol, '', '#fb7185', 0, false);
+    }
+  }
+  ctx.restore();
+}
+
+function renderDemodulationCharts() {
+  const position = getDemodulationPosition();
+  if (!position || !demodAnalysis) {
+    return;
+  }
+  renderDemodMixCanvas(position);
+  renderDemodFftCanvas();
 }
 
 // Atualiza os valores de recepção mostrados na seção SDR.
@@ -2018,6 +2875,7 @@ resizeSdrCanvas();
 updateResults();
 initializeFontControls();
 initializeSpectrogram();
+initializeDemodSideBySideControls();
 initializeSdrControls();
 initializeAppearanceControls();
 initializeSideBySideControls();

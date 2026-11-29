@@ -79,6 +79,18 @@
           <span id="sdrLineBrightnessVal">100%</span>
         </label>
       </section>
+
+      <section class="appearance-group" aria-labelledby="appearance-demod-title">
+        <h3 id="appearance-demod-title">Decodificador (Despreading / FFT)</h3>
+        <label class="appearance-control" for="demodToneColor">
+          <span>Cor do sinal multiplicado (tom constante)</span>
+          <input type="color" id="demodToneColor" value="#f472b6">
+        </label>
+        <label class="appearance-control" for="demodFftColor">
+          <span>Cor da curva FFT de detecção</span>
+          <input type="color" id="demodFftColor" value="#facc15">
+        </label>
+      </section>
     </div>
 
     <div class="appearance-drawer-actions">
@@ -399,6 +411,62 @@
     <div id="sbsResizeHandle" class="sbs-resize-handle" role="separator" aria-orientation="horizontal" tabindex="0" title="Arraste para ajustar a altura dos gráficos (duplo clique para preencher a tela)">
       <span class="sbs-resize-pill" aria-hidden="true"></span>
     </div>
+    </div>
+
+    <div class="demod-charts-toolbar" role="group" aria-label="Controles do layout do decodificador">
+      <button id="toggleDemodSideBySideBtn" type="button" aria-pressed="false" title="Alternar entre visualização empilhada e lado a lado para o decodificador">◫ Lado a Lado</button>
+      <label class="demod-fs-control" title="Em fs = BW ocorre aliasing intencional somando os dois trechos em um único pico; em fs = 2*BW os dois degraus de frequência e os dois picos ficam visíveis separadamente">
+        Amostragem (fs):
+        <select id="demodFsSelect">
+          <option value="1" selected>1× BW (Aliasing LoRa)</option>
+          <option value="2">2× BW (Sem Aliasing)</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="demodChartsContainer" class="demod-charts-container">
+      <section class="card demod-mix-section" aria-labelledby="demod-mix-title">
+        <h2 id="demod-mix-title">Decodificação (Despreading — Multiplicação pelo Down-Chirp)</h2>
+        <div class="demod-status-row" role="group" aria-label="Estado do sinal despreading">
+          <span class="demod-status-item">Símbolo Tx <strong id="demodTxSymbol">--</strong></span>
+          <span class="demod-status-item">Frequência resultante <strong id="demodToneFreq">--</strong></span>
+          <div class="demod-layer-legend" aria-label="Camadas do gráfico">
+            <span><i class="demod-legend-swatch demod-legend-up" aria-hidden="true"></i>Up-chirp recebido</span>
+            <span><i class="demod-legend-swatch demod-legend-down" aria-hidden="true"></i>Down-chirp local</span>
+            <span><i class="demod-legend-swatch demod-legend-tone" aria-hidden="true"></i>Sinal multiplicado</span>
+          </div>
+        </div>
+        <canvas id="demodMixCanvas" width="900" height="320" aria-label="Sinal LoRa recebido multiplicado pelo down-chirp local">
+          Seu navegador não oferece suporte ao elemento canvas.
+        </canvas>
+        <details class="didactic-note">
+          <summary>Nota Didática: Despreading pelo Down-Chirp</summary>
+          <div class="note-content">
+            <p>Multiplicar o up-chirp recebido por um down-chirp padrão soma suas frequências instantâneas, cancelando a inclinação e convertendo a rampa em um tom. Em fs = 2×BW, a descontinuidade do wrap-around produz dois degraus horizontais separados por BW (f+ e f- = f+ - BW); em fs = 1×BW, o aliasing dobra f- exatamente sobre f+.</p>
+          </div>
+        </details>
+      </section>
+
+      <section class="card demod-fft-section" aria-labelledby="demod-fft-title">
+        <h2 id="demod-fft-title">FFT do Sinal Multiplicado (Detecção do Símbolo)</h2>
+        <div class="demod-status-row" role="group" aria-label="Estado da detecção FFT">
+          <span class="demod-status-item">Símbolo Detectado <strong id="demodRxSymbol">--</strong></span>
+          <span class="demod-status-item">Status <strong id="demodStatusBadge" class="demod-status-badge">--</strong> — Acerto/Erro</span>
+          <span class="demod-status-item">SNR/Ganho <strong id="demodSnrInfo">--</strong></span>
+        </div>
+        <canvas id="demodFftCanvas" width="900" height="320" aria-label="FFT do sinal multiplicado usada para detectar o símbolo LoRa">
+          Seu navegador não oferece suporte ao elemento canvas.
+        </canvas>
+        <details class="didactic-note">
+          <summary>Nota Didática: Ganho de Processamento da FFT</summary>
+          <div class="note-content">
+            <p>A FFT concentra toda a energia espalhada nos 2^SF chips em um único bin de frequência (ganho de processamento), permitindo decodificar o símbolo mesmo com SNR negativa.</p>
+          </div>
+        </details>
+      </section>
+      <div id="demodResizeHandle" class="sbs-resize-handle" role="separator" aria-orientation="horizontal" tabindex="0" title="Arraste para ajustar a altura dos gráficos (duplo clique para preencher a tela)">
+        <span class="sbs-resize-pill" aria-hidden="true"></span>
+      </div>
     </div>
   </main>
 </body>
