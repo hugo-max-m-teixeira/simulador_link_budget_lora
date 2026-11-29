@@ -1004,7 +1004,8 @@ input[type="range"]:focus-visible {
   margin-top: 0.25rem;
 }
 
-.demod-fs-control {
+.demod-fs-control,
+.demod-signal-control {
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
@@ -1020,7 +1021,8 @@ input[type="range"]:focus-visible {
   font-size: 0.76rem;
 }
 
-#demodFsSelect {
+.demod-fs-control select,
+.demod-signal-control select {
   box-sizing: border-box;
   flex: 0 1 14rem;
   width: min(100%, 14rem);
@@ -1036,7 +1038,8 @@ input[type="range"]:focus-visible {
   font-size: 0.74rem;
 }
 
-#demodFsSelect:focus-visible {
+.demod-fs-control select:focus-visible,
+.demod-signal-control select:focus-visible {
   border-color: var(--cyan);
   outline: 2px solid rgb(34 211 238 / 30%);
   outline-offset: 1px;
@@ -1117,15 +1120,15 @@ input[type="range"]:focus-visible {
 }
 
 .demod-legend-up {
-  background: #38bdf8;
+  background: var(--demod-up-color, #4ade80);
 }
 
 .demod-legend-down {
-  background: #a78bfa;
+  background: var(--demod-down-color, #38bdf8);
 }
 
 .demod-legend-tone {
-  background: #f472b6;
+  background: var(--demod-tone-color, #f472b6);
 }
 
 #demodMixCanvas,

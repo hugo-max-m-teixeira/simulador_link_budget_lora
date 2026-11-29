@@ -49,7 +49,7 @@
         <label class="appearance-control" for="linkSignalBrightness">
           <span>Brilho/Espessura</span>
           <span class="appearance-control-value">
-            <input type="range" id="linkSignalBrightness" min="0.5" max="2.0" step="0.1" value="1.0">
+            <input type="range" id="linkSignalBrightness" min="0.5" max="2.50" step="0.1" value="1.0">
             <span id="linkSignalBrightnessVal">100%</span>
           </span>
         </label>
@@ -60,6 +60,13 @@
         <label class="appearance-control" for="specChirpColor">
           <span>Cor dos chirps</span>
           <input type="color" id="specChirpColor" value="#4ade80">
+        </label>
+        <label class="appearance-control" for="specChirpBrightness">
+          <span>Brilho dos chirps</span>
+          <span class="appearance-control-value">
+            <input type="range" id="specChirpBrightness" min="0.40" max="2.50" step="0.05" value="1.00">
+            <span id="specChirpBrightnessVal">100%</span>
+          </span>
         </label>
         <label class="appearance-control" for="specCursorColor">
           <span>Cor do cursor</span>
@@ -75,13 +82,24 @@
         </label>
         <label class="appearance-control sdr-control sdr-line-brightness-control" for="sdrLineBrightness">
           <span>Brilho FFT</span>
-          <input type="range" id="sdrLineBrightness" min="0.4" max="2.0" step="0.1" value="1.0">
+          <input type="range" id="sdrLineBrightness" min="0.4" max="2.50" step="0.1" value="1.0">
           <span id="sdrLineBrightnessVal">100%</span>
         </label>
       </section>
 
       <section class="appearance-group" aria-labelledby="appearance-demod-title">
         <h3 id="appearance-demod-title">Decodificador (Despreading / FFT)</h3>
+        <label class="appearance-control" for="demodDownChirpColor">
+          <span>Cor do down-chirp local</span>
+          <input type="color" id="demodDownChirpColor" value="#38bdf8">
+        </label>
+        <label class="appearance-control" for="demodRefBrightness">
+          <span>Brilho das linhas de referência (Up/Down-chirp)</span>
+          <span class="appearance-control-value">
+            <input type="range" id="demodRefBrightness" min="0.20" max="2.50" step="0.05" value="0.45">
+            <span id="demodRefBrightnessVal">45%</span>
+          </span>
+        </label>
         <label class="appearance-control" for="demodToneColor">
           <span>Cor do sinal multiplicado (tom constante)</span>
           <input type="color" id="demodToneColor" value="#f472b6">
@@ -89,6 +107,13 @@
         <label class="appearance-control" for="demodFftColor">
           <span>Cor da curva FFT de detecção</span>
           <input type="color" id="demodFftColor" value="#facc15">
+        </label>
+        <label class="appearance-control" for="demodSignalBrightness">
+          <span>Brilho do sinal multiplicado / FFT</span>
+          <span class="appearance-control-value">
+            <input type="range" id="demodSignalBrightness" min="0.4" max="2.50" step="0.1" value="1.0">
+            <span id="demodSignalBrightnessVal">100%</span>
+          </span>
         </label>
       </section>
     </div>
@@ -424,6 +449,14 @@
           <option value="2">2× BW (Sem Aliasing)</option>
         </select>
       </label>
+      <label class="demod-signal-control">
+        Sinal Rx:
+        <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Alterna entre a visualização didática limpa (ideal) e o sinal real contaminado pelo ruído AWGN na SNR atual do SDR Virtual. O down-chirp local permanece limpo por ser gerado no receptor.</span></span>
+        <select id="demodSignalModeSelect">
+          <option value="ideal" selected>Ideal (sem ruído)</option>
+          <option value="noisy">Real (com ruído do SDR)</option>
+        </select>
+      </label>
     </div>
 
     <div id="demodChartsContainer" class="demod-charts-container">
@@ -445,6 +478,7 @@
           <summary>Nota Didática: Despreading pelo Down-Chirp</summary>
           <div class="note-content">
             <p><strong>Cancelamento da inclinação:</strong> multiplicar o up-chirp recebido pelo down-chirp local soma suas frequências instantâneas; as inclinações +R e -R se anulam, transformando a rampa em um tom de frequência constante.</p>
+            <p><strong>Sinal recebido com ruído:</strong> no modo <strong>Real (com ruído do SDR)</strong>, o ruído AWGN espalha a frequência instantânea em SNR baixa; a FFT ao lado ainda pode recuperar o símbolo pelo ganho de processamento. O down-chirp local permanece limpo, pois é gerado no receptor.</p>
             <p><strong>Descontinuidade (wrap-around):</strong> ao atingir +BW/2 e saltar para -BW/2, a frequência resultante cai exatamente BW, gerando dois degraus horizontais (f+ e f- = f+ - BW), visíveis no modo 2× BW.</p>
             <p><strong>Aliasing intencional (1× BW):</strong> ao amostrar o receptor em fs = BW, a periodicidade espectral faz f- coincidir exatamente com f+, concentrando 100% da energia útil do símbolo em um único pico na FFT.</p>
           </div>

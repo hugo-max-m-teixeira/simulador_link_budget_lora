@@ -60,6 +60,8 @@ const linkSignalColor = getElement('linkSignalColor');
 const linkSignalBrightness = getElement('linkSignalBrightness');
 const linkSignalBrightnessValue = getElement('linkSignalBrightnessVal');
 const specChirpColor = getElement('specChirpColor');
+const specChirpBrightness = getElement('specChirpBrightness');
+const specChirpBrightnessValue = getElement('specChirpBrightnessVal');
 const specCursorColor = getElement('specCursorColor');
 const projectorColorsButton = getElement('presetProjectorColorsBtn');
 const resetColorsButton = getElement('resetColorsBtn');
@@ -80,8 +82,14 @@ const demodRxSymbol = getElement('demodRxSymbol');
 const demodStatusBadge = getElement('demodStatusBadge');
 const demodSnrInfo = getElement('demodSnrInfo');
 const demodFsSelect = getElement('demodFsSelect');
+const demodSignalModeSelect = getElement('demodSignalModeSelect');
+const demodDownChirpColor = getElement('demodDownChirpColor');
+const demodRefBrightness = getElement('demodRefBrightness');
+const demodRefBrightnessValue = getElement('demodRefBrightnessVal');
 const demodToneColor = getElement('demodToneColor');
 const demodFftColor = getElement('demodFftColor');
+const demodSignalBrightness = getElement('demodSignalBrightness');
+const demodSignalBrightnessValue = getElement('demodSignalBrightnessVal');
 const toggleDemodSideBySideButton = getElement('toggleDemodSideBySideBtn');
 const demodChartsContainer = getElement('demodChartsContainer');
 const demodResizeHandle = getElement('demodResizeHandle');
@@ -108,21 +116,29 @@ const DEFAULT_APPEARANCE = {
   linkSignalColor: '#fb923c',
   linkSignalBrightness: '1.0',
   specChirpColor: '#4ade80',
+  specChirpBrightness: '1.0',
   specCursorColor: '#f8fafc',
   sdrLineColor: '#facc15',
   sdrLineBrightness: '1.0',
+  demodDownChirpColor: '#38bdf8',
+  demodRefBrightness: '0.45',
   demodToneColor: '#f472b6',
-  demodFftColor: '#facc15'
+  demodFftColor: '#facc15',
+  demodSignalBrightness: '1.0'
 };
 const PROJECTOR_APPEARANCE = {
   linkSignalColor: '#facc15',
-  linkSignalBrightness: '1.6',
+  linkSignalBrightness: '2.5',
   specChirpColor: '#fde047',
+  specChirpBrightness: '2.5',
   specCursorColor: '#ffffff',
   sdrLineColor: '#ffffff',
-  sdrLineBrightness: '1.8',
+  sdrLineBrightness: '2.5',
+  demodDownChirpColor: '#38bdf8',
+  demodRefBrightness: '2.5',
   demodToneColor: '#ffffff',
-  demodFftColor: '#ffffff'
+  demodFftColor: '#ffffff',
+  demodSignalBrightness: '2.5'
 };
 const state = {
   linkMargin: 0,
@@ -332,6 +348,29 @@ function resizeCanvas() {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+function getLineBrightnessStyle(color, value, min = 0.4) {
+  const brightness = clamp(Number(value), min, 2.5);
+  const boost = clamp((brightness - 1) / 1.5, 0, 1);
+  const channels = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(color);
+  if (!channels) {
+    throw new Error(`Cor hexadecimal inválida: ${color}`);
+  }
+
+  const mix = (channel) => {
+    const original = parseInt(channel, 16);
+    return Math.round(original + (255 - original) * boost * 0.72)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  const lineColor = `#${channels.slice(1).map(mix).join('')}`;
+  return {
+    color: lineColor,
+    alpha: Math.min(brightness, 1),
+    shadowBlur: boost * 28,
+    lineWidthBoost: boost * 1.25
+  };
 }
 
 // Aplica a escala tipográfica global e reflete o percentual no cabeçalho.
@@ -601,6 +640,10 @@ function updateLinkSignalBrightnessValue() {
   linkSignalBrightnessValue.textContent = `${Math.round(Number(linkSignalBrightness.value) * 100)}%`;
 }
 
+function updateSpecChirpBrightnessValue() {
+  specChirpBrightnessValue.textContent = `${Math.round(Number(specChirpBrightness.value) * 100)}%`;
+}
+
 // Atualiza o texto e a classe visual do indicador de trigger.
 function setSdrTriggerStatus(label, className) {
   sdrTriggerStatus.textContent = label;
@@ -837,6 +880,7 @@ function initializeDemodSideBySideControls() {
     setDemodSideBySideMode(!document.body.classList.contains('demod-side-by-side-mode'));
   });
   demodFsSelect.addEventListener('change', syncDemodulation);
+  demodSignalModeSelect.addEventListener('change', renderDemodulationCharts);
 
   demodResizeHandle.addEventListener('pointerdown', (event) => {
     if (
@@ -930,18 +974,37 @@ function setAppearanceDrawerOpen(isOpen) {
   (isOpen ? closeAppearanceButton : openAppearanceButton).focus();
 }
 
+function syncDemodLegendColors() {
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty('--demod-up-color', specChirpColor.value);
+  rootStyle.setProperty('--demod-down-color', demodDownChirpColor.value);
+  rootStyle.setProperty('--demod-tone-color', demodToneColor.value);
+}
+
+function updateDemodAppearanceValues() {
+  demodRefBrightnessValue.textContent = `${Math.round(Number(demodRefBrightness.value) * 100)}%`;
+  demodSignalBrightnessValue.textContent = `${Math.round(Number(demodSignalBrightness.value) * 100)}%`;
+}
+
 // Atualiza os controles e redesenha os gráficos com uma paleta.
 function applyAppearanceColors(config) {
   linkSignalColor.value = config.linkSignalColor;
   linkSignalBrightness.value = config.linkSignalBrightness;
   specChirpColor.value = config.specChirpColor;
+  specChirpBrightness.value = config.specChirpBrightness;
   specCursorColor.value = config.specCursorColor;
   sdrLineColor.value = config.sdrLineColor;
   sdrLineBrightness.value = config.sdrLineBrightness;
+  demodDownChirpColor.value = config.demodDownChirpColor;
+  demodRefBrightness.value = config.demodRefBrightness;
   demodToneColor.value = config.demodToneColor;
   demodFftColor.value = config.demodFftColor;
+  demodSignalBrightness.value = config.demodSignalBrightness;
 
+  syncDemodLegendColors();
+  updateDemodAppearanceValues();
   updateLinkSignalBrightnessValue();
+  updateSpecChirpBrightnessValue();
   updateSdrControlValues();
   redrawLinkCanvas();
   redrawSpectrogram();
@@ -965,14 +1028,40 @@ function initializeAppearanceControls() {
     updateLinkSignalBrightnessValue();
     redrawLinkCanvas();
   });
-  specChirpColor.addEventListener('input', redrawSpectrogram);
+
+  specChirpColor.addEventListener('input', () => {
+    syncDemodLegendColors();
+    redrawSpectrogram();
+  });
+  specChirpBrightness.addEventListener('input', () => {
+    updateSpecChirpBrightnessValue();
+    redrawSpectrogram();
+  });
   specCursorColor.addEventListener('input', redrawSpectrogram);
-  demodToneColor.addEventListener('input', renderDemodulationCharts);
+  demodDownChirpColor.addEventListener('input', () => {
+    syncDemodLegendColors();
+    renderDemodulationCharts();
+  });
+  demodRefBrightness.addEventListener('input', () => {
+    updateDemodAppearanceValues();
+    renderDemodulationCharts();
+  });
+  demodToneColor.addEventListener('input', () => {
+    syncDemodLegendColors();
+    renderDemodulationCharts();
+  });
   demodFftColor.addEventListener('input', renderDemodulationCharts);
+  demodSignalBrightness.addEventListener('input', () => {
+    updateDemodAppearanceValues();
+    renderDemodulationCharts();
+  });
 
   projectorColorsButton.addEventListener('click', () => applyAppearanceColors(PROJECTOR_APPEARANCE));
   resetColorsButton.addEventListener('click', () => applyAppearanceColors(DEFAULT_APPEARANCE));
+  syncDemodLegendColors();
+  updateDemodAppearanceValues();
   updateLinkSignalBrightnessValue();
+  updateSpecChirpBrightnessValue();
 }
 
 // Conecta os controles da seção ao estado de transmissão.
@@ -1112,26 +1201,26 @@ function getBeamWidth(gain) {
 }
 
 // Preenche um lóbulo elíptico com bordas suavizadas por gradiente radial.
-function drawGradientLobe(ctx, x, y, radiusX, radiusY, color, opacity, brightness) {
+function drawGradientLobe(ctx, x, y, radiusX, radiusY, color, opacity, brightnessStyle) {
   ctx.save();
   ctx.beginPath();
   ctx.ellipse(x, y, radiusX, radiusY, 0, 0, Math.PI * 2);
   ctx.clip();
 
   const gradient = ctx.createRadialGradient(x, y, 0, x, y, radiusX);
-  const fillColor = hexToRgba(color, clamp(opacity * brightness, 0, 1));
+  const fillColor = hexToRgba(color, opacity * brightnessStyle.alpha);
   gradient.addColorStop(0, fillColor);
   gradient.addColorStop(0.55, fillColor);
   gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.shadowColor = color;
-  ctx.shadowBlur = 1.5 * brightness;
+  ctx.shadowBlur = brightnessStyle.shadowBlur;
   ctx.fillStyle = gradient;
   ctx.fillRect(x - radiusX, y - radiusY, radiusX * 2, radiusY * 2);
   ctx.restore();
 }
 
 // Desenha um setor radial difuso usado no feixe principal e nos lóbulos laterais.
-function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity, brightness) {
+function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity, brightnessStyle) {
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(x, y);
@@ -1142,12 +1231,12 @@ function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity,
   const centerX = x + Math.cos(angle) * radius * 0.45;
   const centerY = y + Math.sin(angle) * radius * 0.45;
   const gradient = ctx.createRadialGradient(centerX, centerY, 0, centerX, centerY, radius * 0.7);
-  const fillColor = hexToRgba(color, clamp(opacity * brightness, 0, 1));
+  const fillColor = hexToRgba(color, opacity * brightnessStyle.alpha);
   gradient.addColorStop(0, fillColor);
   gradient.addColorStop(0.58, fillColor);
   gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.shadowColor = color;
-  ctx.shadowBlur = 1.5 * brightness;
+  ctx.shadowBlur = brightnessStyle.shadowBlur;
   ctx.fillStyle = gradient;
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   ctx.restore();
@@ -1156,9 +1245,11 @@ function drawGradientSector(ctx, x, y, radius, angle, halfAngle, color, opacity,
 // Desenha a área de cobertura conforme o tipo e a orientação da antena.
 function drawRadiationPattern(ctx, x, y, gain, direction, color, brightness) {
   const { type } = getAntennaType(gain);
+  const brightnessStyle = getLineBrightnessStyle(color, brightness, 0.5);
+  const lineColor = brightnessStyle.color;
 
   if (type === 'isotropic') {
-    drawGradientLobe(ctx, x, y, 54, 54, color, 0.2, brightness);
+    drawGradientLobe(ctx, x, y, 54, 54, lineColor, 0.2, brightnessStyle);
     return;
   }
 
@@ -1166,8 +1257,8 @@ function drawRadiationPattern(ctx, x, y, gain, direction, color, brightness) {
     const omniRatio = clamp((gain - 1.5) / (6 - 1.5), 0, 1);
     const length = 72 + 38 * omniRatio;
     const height = 18 - 8 * omniRatio;
-    drawGradientLobe(ctx, x - length * 0.47, y, length * 0.55, height, color, 0.28, brightness);
-    drawGradientLobe(ctx, x + length * 0.47, y, length * 0.55, height, color, 0.28, brightness);
+    drawGradientLobe(ctx, x - length * 0.47, y, length * 0.55, height, lineColor, 0.28, brightnessStyle);
+    drawGradientLobe(ctx, x + length * 0.47, y, length * 0.55, height, lineColor, 0.28, brightnessStyle);
     return;
   }
 
@@ -1175,9 +1266,9 @@ function drawRadiationPattern(ctx, x, y, gain, direction, color, brightness) {
   const length = 105 + 80 * directionalRatio;
   const halfAngle = (30 - 18 * directionalRatio) * Math.PI / 180;
   const mainAngle = direction === 1 ? 0 : Math.PI;
-  drawGradientSector(ctx, x, y, length, mainAngle, halfAngle, color, 0.2, brightness);
-  drawGradientSector(ctx, x, y, length * 0.32, mainAngle - Math.PI / 3, Math.PI / 12, color, 0.06, brightness);
-  drawGradientSector(ctx, x, y, length * 0.32, mainAngle + Math.PI / 3, Math.PI / 12, color, 0.06, brightness);
+  drawGradientSector(ctx, x, y, length, mainAngle, halfAngle, lineColor, 0.2, brightnessStyle);
+  drawGradientSector(ctx, x, y, length * 0.32, mainAngle - Math.PI / 3, Math.PI / 12, lineColor, 0.06, brightnessStyle);
+  drawGradientSector(ctx, x, y, length * 0.32, mainAngle + Math.PI / 3, Math.PI / 12, lineColor, 0.06, brightnessStyle);
 }
 
 // Desenha o radiador escolhido pelo ganho, orientando antenas direcionais.
@@ -1314,13 +1405,14 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
     ? 0.56 + 0.2 * clamp((state.linkMargin + 30) / 30, 0, 1)
     : 1;
   const maxRadius = distance * reachRatio;
-  const brightness = clamp(Number(linkSignalBrightness.value), 0.5, 2.0);
   const color = isLost ? '#f87171' : linkSignalColor.value;
+  const brightnessStyle = getLineBrightnessStyle(color, linkSignalBrightness.value, 0.5);
+  const lineColor = brightnessStyle.color;
   const waveCount = isLost ? 4 : isWeak ? 5 : 5 + Math.round(strength * 3);
   const waveSpacing = (isLost ? 64 : 64 - 14 * strength) * scale;
   const beamGradient = context.createLinearGradient(tx, ty, tx + dx * reachRatio, ty + dy * reachRatio);
-  beamGradient.addColorStop(0, hexToRgba(color, (isLost ? 0.16 : 0.2) * brightness));
-  beamGradient.addColorStop(1, hexToRgba(color, (isLost ? 0.01 : 0.02) * brightness));
+  beamGradient.addColorStop(0, hexToRgba(lineColor, (isLost ? 0.16 : 0.2) * brightnessStyle.alpha));
+  beamGradient.addColorStop(1, hexToRgba(lineColor, (isLost ? 0.01 : 0.02) * brightnessStyle.alpha));
 
   context.save();
   context.fillStyle = beamGradient;
@@ -1335,14 +1427,14 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
   context.fill();
 
   context.globalAlpha = clamp(
-    (isLost ? 0.25 : 0.12 + gainRatio * 0.2) * brightness,
+    (isLost ? 0.25 : 0.12 + gainRatio * 0.2) * brightnessStyle.alpha,
     0,
     1
   );
-  context.strokeStyle = color;
-  context.lineWidth = (1 + gainRatio * 1.8) * brightness * scale;
-  context.shadowColor = color;
-  context.shadowBlur = 1.5 * brightness;
+  context.strokeStyle = lineColor;
+  context.lineWidth = (1 + gainRatio * 1.8 + brightnessStyle.lineWidthBoost) * scale;
+  context.shadowColor = lineColor;
+  context.shadowBlur = brightnessStyle.shadowBlur;
   context.setLineDash(isLost ? [7 * scale, 4 * scale] : []);
   context.beginPath();
   context.moveTo(tx, ty);
@@ -1352,8 +1444,8 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
 
   context.globalAlpha = 1;
   context.setLineDash([4 * scale, 7 * scale]);
-  context.strokeStyle = hexToRgba(color, (isWeak ? 0.23 : 0.2) * brightness);
-  context.lineWidth = brightness * scale;
+  context.strokeStyle = hexToRgba(lineColor, (isWeak ? 0.23 : 0.2) * brightnessStyle.alpha);
+  context.lineWidth = (1 + brightnessStyle.lineWidthBoost) * scale;
   context.shadowBlur = 0;
   context.beginPath();
   context.moveTo(tx, ty);
@@ -1381,16 +1473,16 @@ function drawSignalWaves(tx, ty, receiverX, receiverY, scale, time, gTx) {
       continue;
     }
 
-    context.globalAlpha = clamp(opacity * brightness, 0, 1);
-    context.strokeStyle = color;
+    context.globalAlpha = clamp(opacity * brightnessStyle.alpha, 0, 1);
+    context.strokeStyle = lineColor;
     const lineWidth = isWeak
       ? 1.5 + 0.5 * clamp(state.linkMargin / 10, 0, 1)
       : isLost
         ? 1.5
         : 2 + 1.8 * strength;
-    context.lineWidth = lineWidth * brightness * scale;
-    context.shadowColor = color;
-    context.shadowBlur = 1.5 * brightness;
+    context.lineWidth = (lineWidth + brightnessStyle.lineWidthBoost) * scale;
+    context.shadowColor = lineColor;
+    context.shadowBlur = brightnessStyle.shadowBlur;
     context.beginPath();
     context.arc(
       tx,
@@ -1527,7 +1619,7 @@ function drawSpectrogramAxes(ctx, plot, symbols) {
 }
 
 // Desenha o chirp amostrado e inicia um novo traço quando ocorre o wrap-around.
-function drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, progress, color, opacity, glow) {
+function drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, progress, color, opacity, glow, brightnessStyle) {
   const sampleCount = Math.max(12, Math.min(256, Math.ceil(columnWidth * 1.5)));
   const lastStep = Math.floor(clamp(progress, 0, 1) * sampleCount);
   let previousFrequency = null;
@@ -1557,13 +1649,13 @@ function drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, progress, color
     previousFrequency = frequencyNorm;
   }
 
-  ctx.globalAlpha = opacity;
+  ctx.globalAlpha = opacity * brightnessStyle.alpha;
   ctx.strokeStyle = color;
-  ctx.lineWidth = glow ? 2 : 1.25;
+  ctx.lineWidth = (glow ? 2 : 1.25) + brightnessStyle.lineWidthBoost;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.shadowColor = color;
-  ctx.shadowBlur = glow ? 7 : 0;
+  ctx.shadowBlur = (glow ? 7 : 0) + brightnessStyle.shadowBlur;
   ctx.stroke();
   ctx.restore();
 }
@@ -1573,17 +1665,19 @@ function drawSpectrogramSymbols(ctx, plot) {
   const symbols = spectrogramState.symbols;
   const columnWidth = plot.width / symbols.length;
   const position = getSpectrogramPosition();
-  const chirpColor = specChirpColor.value;
-  const cursorColor = specCursorColor.value;
+  const chirpStyle = getLineBrightnessStyle(specChirpColor.value, specChirpBrightness.value);
+  const cursorStyle = getLineBrightnessStyle(specCursorColor.value, specChirpBrightness.value);
+  const chirpColor = chirpStyle.color;
+  const cursorColor = cursorStyle.color;
 
   symbols.forEach((symbol, index) => {
     const columnX = plot.x + index * columnWidth;
     if (index === position.index) {
-      ctx.fillStyle = hexToRgba(cursorColor, 0.07);
+      ctx.fillStyle = hexToRgba(cursorColor, 0.07 * chirpStyle.alpha);
       ctx.fillRect(columnX, plot.y, columnWidth, plot.height);
     }
 
-    drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, 1, chirpColor, 0.17, false);
+    drawChirpTrace(ctx, symbol, columnX, plot, columnWidth, 1, chirpColor, 0.17, false, chirpStyle);
 
     const visibleProgress = index < position.index
       ? 1
@@ -1601,16 +1695,18 @@ function drawSpectrogramSymbols(ctx, plot) {
         visibleProgress,
         chirpColor,
         traceOpacity,
-        true
+        true,
+        chirpStyle
       );
     }
 
     const initialFrequency = ((symbol / spectrogramState.symbolCount) % 1) - 0.5;
     const initialY = plot.y + (0.5 - initialFrequency) * plot.height;
     ctx.save();
+    ctx.globalAlpha = chirpStyle.alpha;
     ctx.fillStyle = '#e0f2fe';
     ctx.shadowColor = chirpColor;
-    ctx.shadowBlur = 4;
+    ctx.shadowBlur = 4 + chirpStyle.shadowBlur;
     ctx.beginPath();
     ctx.arc(columnX + 2.5, initialY, 2, 0, Math.PI * 2);
     ctx.fill();
@@ -1619,11 +1715,11 @@ function drawSpectrogramSymbols(ctx, plot) {
 
   const cursorX = plot.x + (position.index + position.progress) * columnWidth;
   ctx.save();
-  ctx.globalAlpha = 0.8;
+  ctx.globalAlpha = 0.8 * cursorStyle.alpha;
   ctx.strokeStyle = cursorColor;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = 1 + cursorStyle.lineWidthBoost;
   ctx.shadowColor = cursorColor;
-  ctx.shadowBlur = 5;
+  ctx.shadowBlur = 5 + cursorStyle.shadowBlur;
   ctx.beginPath();
   ctx.moveTo(cursorX, plot.y);
   ctx.lineTo(cursorX, plot.y + plot.height);
@@ -1789,6 +1885,43 @@ function formatDemodFrequency(symbol, symbolCount, samplingFactor) {
   return `f+ ${formatFrequency(positiveFrequency)} / f- ${formatFrequency(negativeFrequency)} kHz; bins ${symbol} & ${symbolCount + symbol}`;
 }
 
+function wrapToHalfBand(frequency) {
+  return ((frequency + 0.5) % 1 + 1) % 1 - 0.5;
+}
+
+// Deriva as frequências instantâneas das mesmas amostras complexas usadas na FFT.
+function computeNoisyInstantaneousFreqs(yRe, yIm, osr, s, M) {
+  if (
+    yRe.length !== yIm.length
+    || !Number.isInteger(osr)
+    || osr < 1
+    || !Number.isInteger(M)
+    || M < 1
+    || yRe.length !== osr * M
+    || !Number.isInteger(s)
+    || s < 0
+    || s >= M
+  ) {
+    throw new RangeError('Amostras inválidas para calcular as frequências instantâneas do decodificador.');
+  }
+
+  const N = yRe.length;
+  const fMix = new Float64Array(N - 1);
+  const fUp = new Float64Array(N - 1);
+  for (let n = 1; n < N; n += 1) {
+    const re = yRe[n] * yRe[n - 1] + yIm[n] * yIm[n - 1];
+    const im = yIm[n] * yRe[n - 1] - yRe[n] * yIm[n - 1];
+    const mixedFrequency = Math.atan2(im, re) / (2 * Math.PI) * osr;
+    const u = n / N;
+    const downFrequency = 0.5 - u;
+
+    fMix[n - 1] = mixedFrequency;
+    fUp[n - 1] = wrapToHalfBand(mixedFrequency - downFrequency);
+  }
+
+  return { fMix, fUp };
+}
+
 function synthesizeDemodulation(symbol, symbolCount, snrDb, samplingFactor) {
   const safeSnrDb = clamp(Number.isFinite(snrDb) ? snrDb : 0, -300, 300);
   const signalToNoiseRatio = Math.pow(10, safeSnrDb / 10);
@@ -1814,6 +1947,15 @@ function synthesizeDemodulation(symbol, symbolCount, snrDb, samplingFactor) {
     imaginary[sample] = Math.sin(phase) + sigma * gaussianImaginary;
   }
 
+  const yRe = real.slice();
+  const yIm = imaginary.slice();
+  const noisyInstantaneousFreqs = computeNoisyInstantaneousFreqs(
+    yRe,
+    yIm,
+    samplingFactor,
+    symbol,
+    symbolCount
+  );
   fftRadix2(real, imaginary);
   const fftMagnitudes = new Float64Array(sampleCount);
   for (let bin = 0; bin < sampleCount; bin += 1) {
@@ -1858,6 +2000,9 @@ function synthesizeDemodulation(symbol, symbolCount, snrDb, samplingFactor) {
   return {
     fftMagnitudes,
     fftShiftedMagnitudes,
+    yRe,
+    yIm,
+    noisyInstantaneousFreqs,
     detectedBin,
     detectedSymbol,
     sampleCount
@@ -2047,6 +2192,7 @@ function drawDemodPlotAxes(ctx, plot, height, type, symbolCount, sampleCount, sa
 
 function drawDemodUpChirp(ctx, plot, symbol, symbolCount, frequencyLimit) {
   const wrapTime = 1 - symbol / symbolCount;
+  const refStyle = getLineBrightnessStyle(specChirpColor.value, demodRefBrightness.value, 0.2);
   const xForTime = (time) => plot.x + time * plot.width;
   const yForFrequency = (frequency) => (
     plot.y + (frequencyLimit - frequency) / (2 * frequencyLimit) * plot.height
@@ -2069,14 +2215,50 @@ function drawDemodUpChirp(ctx, plot, symbol, symbolCount, frequencyLimit) {
   };
 
   ctx.save();
-  ctx.strokeStyle = hexToRgba(specChirpColor.value, 0.35);
-  ctx.lineWidth = 2;
+  ctx.globalAlpha = refStyle.alpha;
+  ctx.strokeStyle = refStyle.color;
+  ctx.lineWidth = 2 + refStyle.lineWidthBoost;
+  ctx.shadowColor = refStyle.color;
+  ctx.shadowBlur = refStyle.shadowBlur;
   drawSegment(0, wrapTime, -0.5);
   if (wrapTime < 1) {
     drawSegment(wrapTime, 1, -1.5);
   }
   ctx.restore();
   return wrapTime;
+}
+
+function drawNoisyDemodSamples(ctx, plot, frequencies, sampleCount, frequencyLimit, style) {
+  const maxPointCount = Math.max(1, Math.ceil(plot.width * 2));
+  const sampleStride = Math.max(1, Math.ceil(frequencies.length / maxPointCount));
+  const radius = 1 + style.lineWidthBoost * 0.25;
+  const yForFrequency = (frequency) => (
+    plot.y + (frequencyLimit - frequency) / (2 * frequencyLimit) * plot.height
+  );
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.globalAlpha = style.alpha;
+  ctx.fillStyle = style.color;
+  ctx.shadowColor = style.color;
+  ctx.shadowBlur = style.shadowBlur;
+  for (let index = 0; index < frequencies.length; index += sampleStride) {
+    const n = index + 1;
+    const x = plot.x + n / sampleCount * plot.width;
+    const y = yForFrequency(frequencies[index]);
+    ctx.moveTo(x + radius, y);
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  }
+  const lastIndex = frequencies.length - 1;
+  if (lastIndex >= 0 && lastIndex % sampleStride !== 0) {
+    const n = lastIndex + 1;
+    const x = plot.x + n / sampleCount * plot.width;
+    const y = yForFrequency(frequencies[lastIndex]);
+    ctx.moveTo(x + radius, y);
+    ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  }
+  ctx.fill();
+  ctx.restore();
 }
 
 function renderDemodMixCanvas(position) {
@@ -2101,6 +2283,8 @@ function renderDemodMixCanvas(position) {
   const symbolCount = demodAnalysis.symbolCount;
   const samplingFactor = demodAnalysis.samplingFactor;
   const frequencyLimit = samplingFactor === 1 ? 0.5 : 1;
+  const noisyMode = demodSignalModeSelect.value === 'noisy';
+  const noisyFrequencies = demodAnalysis.noisyInstantaneousFreqs;
   const yForFrequency = (frequency) => (
     plot.y + (frequencyLimit - frequency) / (2 * frequencyLimit) * plot.height
   );
@@ -2122,8 +2306,37 @@ function renderDemodMixCanvas(position) {
     demodAnalysis.sampleCount,
     samplingFactor
   );
-  const wrapTime = drawDemodUpChirp(ctx, plot, symbol, symbolCount, frequencyLimit);
   const xForTime = (time) => plot.x + time * plot.width;
+  const wrapTime = 1 - symbol / symbolCount;
+  const refStyle = getLineBrightnessStyle(demodDownChirpColor.value, demodRefBrightness.value, 0.2);
+  if (noisyMode) {
+    const upStyle = getLineBrightnessStyle(specChirpColor.value, demodRefBrightness.value, 0.2);
+    drawNoisyDemodSamples(
+      ctx,
+      plot,
+      noisyFrequencies.fUp,
+      demodAnalysis.sampleCount,
+      frequencyLimit,
+      upStyle
+    );
+  } else {
+    drawDemodUpChirp(ctx, plot, symbol, symbolCount, frequencyLimit);
+  }
+
+  const signalStyle = getLineBrightnessStyle(demodToneColor.value, demodSignalBrightness.value);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(xForTime(0), yForFrequency(0.5));
+  ctx.lineTo(xForTime(1), yForFrequency(-0.5));
+  ctx.setLineDash([6, 5]);
+  ctx.globalAlpha = refStyle.alpha;
+  ctx.strokeStyle = refStyle.color;
+  ctx.lineWidth = 2 + refStyle.lineWidthBoost;
+  ctx.shadowColor = refStyle.color;
+  ctx.shadowBlur = refStyle.shadowBlur;
+  ctx.stroke();
+  ctx.restore();
 
   if (samplingFactor === 2) {
     ctx.save();
@@ -2140,16 +2353,6 @@ function renderDemodMixCanvas(position) {
 
   ctx.save();
   ctx.beginPath();
-  ctx.moveTo(xForTime(0), yForFrequency(0.5));
-  ctx.lineTo(xForTime(1), yForFrequency(-0.5));
-  ctx.setLineDash([6, 5]);
-  ctx.strokeStyle = hexToRgba('#38bdf8', 0.4);
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.restore();
-
-  ctx.save();
-  ctx.beginPath();
   ctx.moveTo(xForTime(wrapTime), plot.y);
   ctx.lineTo(xForTime(wrapTime), plot.y + plot.height);
   ctx.setLineDash([2, 4]);
@@ -2158,27 +2361,39 @@ function renderDemodMixCanvas(position) {
   ctx.stroke();
   ctx.restore();
 
-  ctx.save();
-  ctx.beginPath();
-  if (samplingFactor === 1) {
-    const toneY = yForFrequency(centeredBinFrequency(symbol, symbolCount));
-    ctx.moveTo(plot.x, toneY);
-    ctx.lineTo(plot.x + plot.width, toneY);
+  if (noisyMode) {
+    drawNoisyDemodSamples(
+      ctx,
+      plot,
+      noisyFrequencies.fMix,
+      demodAnalysis.sampleCount,
+      frequencyLimit,
+      signalStyle
+    );
   } else {
-    const positiveFrequency = symbol / symbolCount;
-    const negativeFrequency = positiveFrequency - 1;
-    ctx.moveTo(plot.x, yForFrequency(positiveFrequency));
-    ctx.lineTo(xForTime(wrapTime), yForFrequency(positiveFrequency));
-    ctx.moveTo(xForTime(wrapTime), yForFrequency(negativeFrequency));
-    ctx.lineTo(plot.x + plot.width, yForFrequency(negativeFrequency));
+    ctx.save();
+    ctx.beginPath();
+    if (samplingFactor === 1) {
+      const toneY = yForFrequency(centeredBinFrequency(symbol, symbolCount));
+      ctx.moveTo(plot.x, toneY);
+      ctx.lineTo(plot.x + plot.width, toneY);
+    } else {
+      const positiveFrequency = symbol / symbolCount;
+      const negativeFrequency = positiveFrequency - 1;
+      ctx.moveTo(xForTime(0), yForFrequency(positiveFrequency));
+      ctx.lineTo(xForTime(wrapTime), yForFrequency(positiveFrequency));
+      ctx.moveTo(xForTime(wrapTime), yForFrequency(negativeFrequency));
+      ctx.lineTo(xForTime(1), yForFrequency(negativeFrequency));
+    }
+    ctx.globalAlpha = signalStyle.alpha;
+    ctx.strokeStyle = signalStyle.color;
+    ctx.lineWidth = 2.6 + signalStyle.lineWidthBoost;
+    ctx.shadowColor = signalStyle.color;
+    ctx.shadowBlur = signalStyle.shadowBlur;
+    ctx.stroke();
+    ctx.restore();
   }
-  ctx.strokeStyle = demodToneColor.value;
-  ctx.lineWidth = 2.6;
-  ctx.shadowColor = demodToneColor.value;
-  ctx.shadowBlur = 8;
-  ctx.stroke();
-  ctx.restore();
-  if (samplingFactor === 2 && wrapTime < 1) {
+  if (!noisyMode && samplingFactor === 2 && wrapTime < 1) {
     const positiveFrequency = symbol / symbolCount;
     const negativeFrequency = positiveFrequency - 1;
     ctx.save();
@@ -2186,8 +2401,11 @@ function renderDemodMixCanvas(position) {
     ctx.moveTo(xForTime(wrapTime), yForFrequency(positiveFrequency));
     ctx.lineTo(xForTime(wrapTime), yForFrequency(negativeFrequency));
     ctx.setLineDash([3, 4]);
-    ctx.strokeStyle = hexToRgba(demodToneColor.value, 0.65);
-    ctx.lineWidth = 1.2;
+    ctx.globalAlpha = signalStyle.alpha;
+    ctx.strokeStyle = signalStyle.color;
+    ctx.lineWidth = 1.2 + signalStyle.lineWidthBoost;
+    ctx.shadowColor = signalStyle.color;
+    ctx.shadowBlur = signalStyle.shadowBlur;
     ctx.stroke();
     ctx.restore();
   }
@@ -2228,6 +2446,8 @@ function renderDemodFftCanvas() {
   const displayMagnitudes = samplingFactor === 2
     ? demodAnalysis.fftShiftedMagnitudes
     : demodAnalysis.fftMagnitudes;
+  const signalStyle = getLineBrightnessStyle(demodFftColor.value, demodSignalBrightness.value);
+  const fillOpacity = 0.2 * signalStyle.alpha + (signalStyle.shadowBlur / 28) * 0.2;
   const maxMagnitude = 1.2;
   const xForIndex = (index) => plot.x + index / Math.max(1, sampleCount - 1) * plot.width;
   const yForMagnitude = (magnitude) => (
@@ -2252,8 +2472,8 @@ function renderDemodFftCanvas() {
   ctx.lineTo(xForIndex(sampleCount - 1), plot.y + plot.height);
   ctx.closePath();
   const fill = ctx.createLinearGradient(0, plot.y, 0, plot.y + plot.height);
-  fill.addColorStop(0, hexToRgba(demodFftColor.value, 0.28));
-  fill.addColorStop(1, hexToRgba(demodFftColor.value, 0.015));
+  fill.addColorStop(0, hexToRgba(signalStyle.color, fillOpacity));
+  fill.addColorStop(1, hexToRgba(signalStyle.color, fillOpacity * 0.05));
   ctx.fillStyle = fill;
   ctx.fill();
 
@@ -2267,9 +2487,13 @@ function renderDemodFftCanvas() {
       ctx.lineTo(x, y);
     }
   }
-  ctx.strokeStyle = demodFftColor.value;
-  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = signalStyle.alpha;
+  ctx.strokeStyle = signalStyle.color;
+  ctx.lineWidth = 1.5 + signalStyle.lineWidthBoost;
+  ctx.shadowColor = signalStyle.color;
+  ctx.shadowBlur = signalStyle.shadowBlur;
   ctx.stroke();
+  ctx.shadowBlur = 0;
   ctx.restore();
 
   const drawPeakMarker = (index, label, color, labelOffset = 0, showPoint = true) => {
@@ -2713,10 +2937,8 @@ function drawSdrAxes(ctx, layout, height) {
 // Plota o traço FFT e preenche suavemente a área sob o espectro.
 function drawSdrSpectrum(ctx, bins, layout) {
   const baseline = layout.plotY + layout.plotHeight;
-  const lineColor = sdrLineColor.value;
-  const brightness = clamp(Number(sdrLineBrightness.value), 0.4, 2.0);
-  const brightnessRatio = (brightness - 0.4) / 1.6;
-  const fillOpacity = clamp(0.08 + brightnessRatio * 0.32, 0.08, 0.4);
+  const brightnessStyle = getLineBrightnessStyle(sdrLineColor.value, sdrLineBrightness.value);
+  const fillOpacity = 0.2 * brightnessStyle.alpha + (brightnessStyle.shadowBlur / 28) * 0.2;
   const powerToY = (powerDbm) => (
     layout.plotY + (-40 - clamp(powerDbm, -140, -40)) / 100 * layout.plotHeight
   );
@@ -2734,8 +2956,8 @@ function drawSdrSpectrum(ctx, bins, layout) {
   ctx.closePath();
 
   const fill = ctx.createLinearGradient(0, layout.plotY, 0, baseline);
-  fill.addColorStop(0, hexToRgba(lineColor, fillOpacity));
-  fill.addColorStop(1, hexToRgba(lineColor, fillOpacity * 0.05));
+  fill.addColorStop(0, hexToRgba(brightnessStyle.color, fillOpacity));
+  fill.addColorStop(1, hexToRgba(brightnessStyle.color, fillOpacity * 0.05));
   ctx.fillStyle = fill;
   ctx.fill();
 
@@ -2749,10 +2971,11 @@ function drawSdrSpectrum(ctx, bins, layout) {
       ctx.lineTo(x, y);
     }
   });
-  ctx.strokeStyle = lineColor;
-  ctx.lineWidth = 1.4 + brightnessRatio * 2;
-  ctx.shadowColor = lineColor;
-  ctx.shadowBlur = brightnessRatio * 18;
+  ctx.globalAlpha = brightnessStyle.alpha;
+  ctx.strokeStyle = brightnessStyle.color;
+  ctx.lineWidth = 1.4 + brightnessStyle.lineWidthBoost;
+  ctx.shadowColor = brightnessStyle.color;
+  ctx.shadowBlur = brightnessStyle.shadowBlur;
   ctx.stroke();
   ctx.shadowBlur = 0;
   ctx.restore();
@@ -2828,7 +3051,7 @@ function drawFrame(timestamp, scheduleNextFrame = true) {
     drawBackground(width, height, groundY, scale);
     drawSignalWaves(tx, antennaY, receiverX, antennaY, scale, elapsed, state.gTx);
 
-    const linkBrightness = clamp(Number(linkSignalBrightness.value), 0.5, 2.0);
+    const linkBrightness = clamp(Number(linkSignalBrightness.value), 0.5, 2.5);
     const patternColor = state.linkMargin < 0 ? '#f87171' : linkSignalColor.value;
 
     context.save();
