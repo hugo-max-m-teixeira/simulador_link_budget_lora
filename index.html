@@ -260,12 +260,12 @@
           <span>dBm</span>
         </article>
         <article class="result-card">
-          <h3>Link Budget <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Orçamento de Enlace (dB): perda máxima total que o sistema tolera antes de interromper a comunicação.</span></span></h3>
+          <h3>Link Budget <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Potência recebida na entrada do receptor (PRx / RSL): Link Budget = EIRP − LPath + GRx (em dBm).</span></span></h3>
           <output id="linkBudgetOutput" for="pTxNum gTxNum lPathNum gRxNum">--</output>
-          <span>dB</span>
+          <span>dBm</span>
         </article>
         <article class="result-card">
-          <h3>Margem de Link <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Link Margin (dB): folga de potência acima do limiar mínimo do receptor. Valores positivos indicam enlace ativo; negativos indicam perda de sinal.</span></span></h3>
+          <h3>Margem de Link <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Diferença entre a potência recebida (Link Budget) e o limiar mínimo de recepção: Margem = Link Budget − THRx (em dB).</span></span></h3>
           <output id="linkMarginOutput" for="pTxNum gTxNum lPathNum gRxNum thRxNum">--</output>
           <span>dB</span>
         </article>

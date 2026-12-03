@@ -278,8 +278,8 @@ function updateResults() {
     controls.map(({ key, number }) => [key, Number(number.value)])
   );
   const eirp = values.pTx + values.gTx;
-  const linkBudget = eirp + values.gRx - values.thRx;
-  const linkMargin = eirp - values.lPath + values.gRx - values.thRx;
+  const linkBudget = eirp - values.lPath + values.gRx;
+  const linkMargin = linkBudget - values.thRx;
 
   eirpOutput.textContent = eirp.toFixed(1);
   linkBudgetOutput.textContent = linkBudget.toFixed(1);
