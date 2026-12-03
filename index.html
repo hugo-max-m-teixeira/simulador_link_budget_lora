@@ -253,6 +253,14 @@
         <figcaption>Representação visual do enlace entre as antenas.</figcaption>
       </figure>
 
+      <label class="link-budget-mode-control">
+        Cálculo Link Budget:
+        <select id="linkBudgetModeSelect">
+          <option value="mapl" selected>Perda Máxima (dB)</option>
+          <option value="prx">Potência Recebida — PRx (dBm)</option>
+        </select>
+      </label>
+
       <div class="results-grid" aria-label="Resultados do enlace">
         <article class="result-card">
           <h3>EIRP <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Potência Efetiva Isotropicamente Irradiada (dBm): soma da potência do transmissor com o ganho da sua antena (PTx + GTx).</span></span></h3>
@@ -260,12 +268,12 @@
           <span>dBm</span>
         </article>
         <article class="result-card">
-          <h3>Link Budget <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Potência recebida na entrada do receptor (PRx / RSL): Link Budget = EIRP − LPath + GRx (em dBm).</span></span></h3>
+          <h3>Link Budget <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span id="linkBudgetTooltip" class="tooltip-text" role="tooltip">Máxima perda de percurso admissível (MAPL): Link Budget = EIRP + GRx − THRx (em dB). Margem = Link Budget − LPath.</span></span></h3>
           <output id="linkBudgetOutput" for="pTxNum gTxNum lPathNum gRxNum">--</output>
-          <span>dBm</span>
+          <span id="linkBudgetUnit">dB</span>
         </article>
         <article class="result-card">
-          <h3>Margem de Link <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Diferença entre a potência recebida (Link Budget) e o limiar mínimo de recepção: Margem = Link Budget − THRx (em dB).</span></span></h3>
+          <h3>Margem de Link <span class="info-tooltip" tabindex="0" aria-label="Informação">i<span class="tooltip-text" role="tooltip">Link Margin (dB): folga de potência acima do limiar mínimo do receptor. Valores positivos indicam enlace ativo; negativos indicam perda de sinal.</span></span></h3>
           <output id="linkMarginOutput" for="pTxNum gTxNum lPathNum gRxNum thRxNum">--</output>
           <span>dB</span>
         </article>

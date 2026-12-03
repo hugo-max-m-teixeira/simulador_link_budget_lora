@@ -18,6 +18,9 @@ const controls = [
 
 const eirpOutput = getElement('eirpOutput');
 const linkBudgetOutput = getElement('linkBudgetOutput');
+const linkBudgetModeSelect = getElement('linkBudgetModeSelect');
+const linkBudgetUnit = getElement('linkBudgetUnit');
+const linkBudgetTooltip = getElement('linkBudgetTooltip');
 const linkMarginOutput = getElement('linkMarginOutput');
 const linkStatus = getElement('linkStatus');
 const summaryLinkStatus = getElement('summaryLinkStatus');
@@ -273,17 +276,55 @@ presetButtons.forEach((button) => {
   });
 });
 
+function computeLinkMetrics(pTx, gTx, lPath, gRx, thRx, mode = 'mapl') {
+  const eirp = pTx + gTx;
+
+  if (mode === 'mapl') {
+    const linkBudget = eirp + gRx - thRx;
+    return {
+      eirp,
+      linkBudget,
+      linkMargin: linkBudget - lPath,
+      unit: 'dB',
+      tooltipText: 'Máxima perda de percurso admissível (MAPL): Link Budget = EIRP + GRx − THRx (em dB). Margem = Link Budget − LPath.'
+    };
+  }
+
+  if (mode === 'prx') {
+    const linkBudget = eirp - lPath + gRx;
+    return {
+      eirp,
+      linkBudget,
+      linkMargin: linkBudget - thRx,
+      unit: 'dBm',
+      tooltipText: 'Potência recebida na entrada do receptor (PRx / RSL): Link Budget = EIRP − LPath + GRx (em dBm). Margem = Link Budget − THRx.'
+    };
+  }
+
+  throw new RangeError(`Modo de cálculo Link Budget inválido: ${mode}`);
+}
+
+linkBudgetModeSelect.addEventListener('change', updateResults);
+
 function updateResults() {
   const values = Object.fromEntries(
     controls.map(({ key, number }) => [key, Number(number.value)])
   );
-  const eirp = values.pTx + values.gTx;
-  const linkBudget = eirp - values.lPath + values.gRx;
-  const linkMargin = linkBudget - values.thRx;
+  const metrics = computeLinkMetrics(
+    values.pTx,
+    values.gTx,
+    values.lPath,
+    values.gRx,
+    values.thRx,
+    linkBudgetModeSelect.value
+  );
+  const { eirp, linkBudget, linkMargin, unit, tooltipText } = metrics;
 
   eirpOutput.textContent = eirp.toFixed(1);
   linkBudgetOutput.textContent = linkBudget.toFixed(1);
   linkMarginOutput.textContent = linkMargin.toFixed(1);
+  linkBudgetUnit.textContent = unit;
+  linkBudgetTooltip.textContent = tooltipText;
 
   state.eirp = eirp;
   state.linkMargin = linkMargin;

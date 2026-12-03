@@ -1005,7 +1005,8 @@ input[type="range"]:focus-visible {
 }
 
 .demod-fs-control,
-.demod-signal-control {
+.demod-signal-control,
+.link-budget-mode-control {
   display: inline-flex;
   flex: 0 1 auto;
   align-items: center;
@@ -1022,7 +1023,8 @@ input[type="range"]:focus-visible {
 }
 
 .demod-fs-control select,
-.demod-signal-control select {
+.demod-signal-control select,
+#linkBudgetModeSelect {
   box-sizing: border-box;
   flex: 0 1 14rem;
   width: min(100%, 14rem);
@@ -1039,10 +1041,15 @@ input[type="range"]:focus-visible {
 }
 
 .demod-fs-control select:focus-visible,
-.demod-signal-control select:focus-visible {
+.demod-signal-control select:focus-visible,
+#linkBudgetModeSelect:focus-visible {
   border-color: var(--cyan);
   outline: 2px solid rgb(34 211 238 / 30%);
   outline-offset: 1px;
+}
+
+.link-budget-mode-control {
+  margin: 1rem 0 -0.5rem;
 }
 
 .demod-charts-container {
